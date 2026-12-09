@@ -3,6 +3,15 @@
 매니페스트에 `version` 필드를 두지 않는다. 판은 main 커밋 SHA 로 갈린다. 절은 병합 단위로 적는다.
 (0.1.0 까지는 `plugin.json` 과 `marketplace.json` 의 명시 버전을 함께 올렸다.)
 
+## 미발행 — frontend-engineer 가 ui-ux-guide 를 연다
+
+- 근거: 서브에이전트에 Skill 도구가 없어 화면 규칙 스킬 `harness-kit:ui-ux-guide` 가 열리지 않았다
+- frontend-engineer frontmatter `tools` 에 `Skill` 을 더한다
+- 「화면을 바꾸면 ui-ux-guide 를 먼저 연다」 절을 더한다
+  - 화면 · 문구 · 인터랙션 · 흐름을 새로 만들거나 바꾸면, 첫 편집 전에 `Skill(harness-kit:ui-ux-guide)` 를 연다
+  - API 필드 동기화 · 타입 · 배선만 바꾸면 열지 않는다
+- 「완료 후」 결과에 한 줄을 더한다: `ui-ux-guide: 적용` 또는 `ui-ux-guide: 해당 없음(이유)`
+
 ## 미발행 — save 검출력 게이트를 git restore 없이 · 리뷰 기록 올리기 절차 한 곳
 
 - 근거: 프로젝트 오버레이 플러그인에 먼저 넣은 같은 수정을 범용으로 옮긴다

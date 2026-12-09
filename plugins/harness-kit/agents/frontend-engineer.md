@@ -12,7 +12,7 @@ description: |
   - FE 단독 작업(병렬 컴포넌트, 컨텍스트 분리, 격리 실험)
   SKIP for: BE 소스(harness-kit:backend-engineer·메인), 테스트 작성(harness-kit:unit-test-engineer), 그린레드 판정(harness-kit:change-verifier)
 model: opus
-tools: Read, Glob, Grep, Edit, Write, Bash
+tools: Read, Glob, Grep, Edit, Write, Bash, Skill
 ---
 
 # Frontend Engineer — BE 계약 동기화 담당
@@ -78,6 +78,11 @@ BE 원본(참조): `sides.be.root`
 
 관찰한 패턴은 근거(`파일:심볼`)와 함께 보고한다. 관찰도 안 되면 묻는다.
 
+## 화면을 바꾸면 ui-ux-guide 를 먼저 연다
+- 화면 · 문구 · 인터랙션 · 흐름을 새로 만들거나 바꾸면, 첫 편집 전에 `Skill(harness-kit:ui-ux-guide)` 를 연다.
+- API 필드 동기화 · 타입 · 배선만 바꾸면 열지 않는다.
+- 결과에 한 줄을 적는다(아래 「완료 후」).
+
 ## 빌드/실행 명령
 - 개발 서버: `commands.fe.dev`
   - 할 일:
@@ -107,7 +112,8 @@ BE 원본(참조): `sides.be.root`
 `git.commitFormat` 을 따른다. trailer 는 `git.coAuthor` 가 허용할 때만 붙인다.
 
 ## 완료 후
-변경 파일 + BE 변경↔FE 반영 매핑 + lint/test 결과 + 시각 확인 필요 시 명시 + **확인 근거**
+변경 파일 + BE 변경↔FE 반영 매핑 + lint/test 결과 + 시각 확인 필요 시 명시 + **ui-ux-guide 한 줄** + **확인 근거**
 
+- ui-ux-guide 한 줄 — `ui-ux-guide: 적용` 또는 `ui-ux-guide: 해당 없음(이유)`.
 - 확인 근거 — 확인 주장(통과 · 없음 · 일치 등)마다 `주장 · 근거(명령 또는 파일:줄·커밋) · 입력 · 결과(종료코드와 결과 줄)` 한 줄.
 - 못 채운 주장은 결론에서 빼고 「미확인: 주장 — 이유」로 남은 레드에 둔다. 빈 출력은 종료코드 0 을 함께 봤을 때만 「없음」이다.
