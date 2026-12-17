@@ -76,11 +76,12 @@
 - 대상: 범위 안의 병합 아닌 커밋 가운데 리뷰 기록이 없는 것. 기본 범위는 통합 브랜치(`review.integrationBranch`)에 아직 없는 커밋이다.
 - `git.reviewThreshold` 가 있으면 그 임계를 넘은 커밋만 고른다. save 의 diff 리뷰 게이트와 같은 판정이다. `null` 이면 모두 고른다.
 - 커밋마다 diff 만 보고 리뷰한다. 커밋 메시지는 넘기지 않는다.
-  - 갈래 A 정확성(`change-verifier` 「커밋 리뷰 모드」)은 늘 돈다.
+  - 갈래 A 정확성(`change-verifier` 「커밋 리뷰 모드」)은 늘 돈다. 갈래 A 는 상시 점검 넷(형제 패턴 누락 · 주석·문서 동행 · 로그에 객체 통째 출력 · 종료코드 가림)도 조건에 맞으면 본다. save 의 diff 리뷰 게이트도 같다.
   - 갈래 B 보안(`security-reviewer`)·C 성능(`performance-reviewer`)은 `review-pending.mjs lanes` 가 바뀐 경로·추가 줄의 패턴으로 켤 때만 돈다. 켠 이유를 함께 낸다.
   - 갈래 결과는 같은 `파일:행` 을 하나로 합친다. 갈래 하나라도 결과가 없으면 그 커밋은 기록하지 않는다.
 - 발견마다 심각도(critical · major · minor)를 단다. 작아 보여도 번지는 minor 는 major 로 올린다. 발생 조건이 좁으면 한 단계 낮춘다. critical·major 가 있으면 fail, minor 만이면 pass 다.
 - critical·major 지적은 반박자(`review-refuter`)가 지적마다 하나씩 다시 본다. 반박자는 sha 와 지적 줄만 받는다. 틀림은 빼고, 심각도 조정은 반영하고, 불확실은 「확인 필요」로 둔다. 판정은 검증 뒤 값으로 한다. save 의 리뷰 게이트도 같다.
+  - `review.refuterCap` 이 있으면 커밋당 반박자를 그 수까지만 붙인다. 넘은 지적은 반박 없이 원래 값으로 판정에 세고, 「반박 생략 N건」으로 보인다.
 - 결과(pass·fail)는 `refs/notes/<review.notesRef>` 에 남긴다. minor 위치도 `Summary` 에 남긴다. 코드는 고치지 않는다. 원격에 올리기는 묻고 나서, 강제 없이 한다.
 - 보고는 두 층이다. 요약층을 먼저, 상세층을 아래에 낸다.
   - 요약층 맨 위는 「한눈 요약」(판정 · 심각도 집계와 검증 통과 수 · 범위 · 다음 액션)이다. 원격 기록 받기가 실패하면 범위 아래에 그 줄을 더한다. 그 아래에 돈 갈래 · 검증 · 주의 필요를 둔다.
@@ -232,7 +233,7 @@ node <harness-kit 플러그인>/scripts/graft-localize.mjs localize <레포 루�
 | `risk` | `sharedDbSuites` · `sharedDbProfiles` · `devServer` · `destructive` — 표 아래 「`risk` 하위 키」 | change-verifier · unit-test-engineer · save · data-migration · monitor-view(`devServer`) |
 | `docs` | `domainIndex` · `screenMap` · `repoMap` · `testGuide` · `uiUxRules` · `archiveDir` · `pathValidator` · `autoloaded`(자동 로드 `CLAUDE.md` 목록) | 여러 자산(monitor-view 는 `uiUxRules`) · `archiveDir`·`pathValidator`·`autoloaded` 는 docs-setup 이 채운다 |
 | `git` | `protectedBranches` · `commitFormat`(한 문장) · `commitExecution`(`'auto'` \| `'message-only'`) · `push`(`'auto'` \| `'ask'` \| `'never'`) · `coAuthor`(trailer 허용 여부) · `reviewThreshold`(`{ files, lines }`) | save · frontend-engineer · plugin-sync·archive-cycle(`commitExecution`) · review-pending(`reviewThreshold`·`push`) |
-| `review` | `notesRef` · `integrationBranch` · `remote` · `batchAsk` — 표 아래 「`review` 하위 키」. 임계는 `git.reviewThreshold` 를 같이 쓴다 | review-pending · save(`notesRef` · `remote`) |
+| `review` | `notesRef` · `integrationBranch` · `remote` · `batchAsk` · `refuterCap`(선택) — 표 아래 「`review` 하위 키」. 임계는 `git.reviewThreshold` 를 같이 쓴다 | review-pending · save(`notesRef` · `remote` · `refuterCap`) |
 | `agents` | 역할 → 에이전트 이름 덮어쓰기. 역할: `schemaDesign` · `schemaApply` · `migration` · `backend` · `frontend` · `testAuthor` · `verifier` | coordinator · 에이전트 |
 | `memory` | `slugs`(`~/.claude/projects/` 아래 메모리 디렉토리 이름) · `policy`(백로그를 어디에 남기나 — 한 문장) | archive-cycle · qa-cycle · docs-setup(채움) |
 | `plugin` | 플러그인 정본 레포에서만: `canonicalRepo` · `canonicalBranch` · `dir` · `marketplaceFile` · `readme` · `mirrorScript` · `hookTests` · `auditSources` | plugin-sync · plugin-curator |
@@ -250,6 +251,10 @@ node <harness-kit 플러그인>/scripts/graft-localize.mjs localize <레포 루�
 - `integrationBranch` — 작업 브랜치를 합쳐 넣는 브랜치. 기본 범위가 `HEAD --not <remote>/<값>` 이다. `null` 이면 `@{upstream}..HEAD` 로 간다
 - `remote` — 리뷰 기록을 받고 올리는 원격. 설치 기본값 `'origin'`. 원격이 없는 레포면 `null` — 받기·올리기를 건너뛰고, 통합 브랜치를 로컬 브랜치로 본다
 - `batchAsk` — 대상이 이 수보다 많으면 리뷰 전에 묻는다. 설치 기본값 `5`. `null` 이면 묻지 않는다
+- `refuterCap` — 선택 칸. 커밋 하나에 붙이는 반박자(`review-refuter`)의 최대 수다. 1 이상의 정수만 받는다
+  - 키가 없거나 `null` 이면 상한이 없다. critical·major 지적마다 반박자를 붙인다. 설치는 이 칸을 넣지 않는다
+  - 값이 있으면 심각도 높은 것부터 그 수까지 고른다. 넘은 지적은 원래 값으로 판정에 센다. 결과 요약과 note `Summary` 에 「반박 생략 N건」을 적는다
+  - save 「diff 리뷰 게이트」도 diff 하나를 커밋 하나로 보고 같은 상한을 쓴다
 
 `agents` 기본값: `migration` = `harness-kit:data-migration-engineer`, `backend` = `harness-kit:backend-engineer`, `frontend` = `harness-kit:frontend-engineer`, `testAuthor` = `harness-kit:unit-test-engineer`, `verifier` = `harness-kit:change-verifier`. `schemaDesign`·`schemaApply` 는 기본값이 없다 — 프로젝트 오버레이가 제공한다.
 

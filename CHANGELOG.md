@@ -3,7 +3,24 @@
 매니페스트에 `version` 필드를 두지 않는다. 판은 main 커밋 SHA 로 갈린다. 절은 병합 단위로 적는다.
 (0.1.0 까지는 `plugin.json` 과 `marketplace.json` 의 명시 버전을 함께 올렸다.)
 
-## 미발행 — frontend-engineer 가 ui-ux-guide 를 연다
+## 미발행 — change-verifier 상시 점검 넷 · 선택 칸 반박자 상한
+
+- 근거: 프로젝트 오버레이 플러그인이 kit change-verifier · review-pending 을 포크해 먼저 넣은 개선 가운데 범용인 둘만 옮긴다(사용자 결정 2026-12-17)
+- change-verifier 「커밋 리뷰 모드」에 「상시 점검」 절을 더한다. 갈래 A 가 조건에 맞으면 늘 본다
+  - ⓐ 형제 패턴 누락 · ⓑ 주석·문서 동행 · ⓒ 로그에 객체 통째 출력 · ⓓ 종료코드 가림
+  - 항목마다 조건이 있다. 조건 밖에서 찾은 것은 내지 않는다
+  - 커밋 리뷰 모드 · save 「diff 리뷰 게이트」 · 일반 검증의 diff 코드리뷰에 같이 쓴다. 모드마다 읽는 기준(커밋 시점 · 작업본)만 다르다
+  - 규칙 2 의 「옛 값으로 남은 주석·문서」 · 「종료코드를 가리는 파이프」와 합쳤다. ⓑ · ⓓ 는 그 둘을 찾는 방법이다
+  - 다른 설치처의 갈래 A 리뷰도 이 넷을 보게 된다. 발견이 늘 수 있다
+- 선택 칸 `project.review.refuterCap` 을 더한다. 커밋 하나에 붙이는 반박자의 최대 수다
+  - 키가 없거나 `null` 이면 상한이 없다. 지금 동작과 같다. 설치는 이 칸을 넣지 않고 묻지 않는다
+  - 값이 있으면 심각도 높은 것 · 갈래 B 가 든 줄 · 합친 목록 순서로 그 수까지 고른다. 넘은 지적은 반박 없이 원래 값으로 판정에 센다
+  - 「반박 생략 N건」을 한눈 요약 · 검증 줄 · 상세층 · note `Summary` 에 적는다. 0 건이면 적지 않는다
+  - save 「diff 리뷰 게이트」도 diff 하나를 커밋 하나로 보고 같은 상한을 쓴다. 반박자를 부르기 전에 `review-pending.mjs config` 로 값을 읽는다
+  - `review-pending.mjs config` 출력에 `refuterCap` 을 더한다. 1 이상의 정수가 아니면 종료 2 다. 키가 없어도 `missing` 에 넣지 않는다
+  - 이 칸은 커맨드의 「읽는 슬롯:」 줄 밖에 둔다. 그 줄에 두면 `install.mjs slots` 가 필수 칸으로 세어 설치가 실패한다
+  - 시험: `tests/review-pending.test.mjs` 에 키 없음 · `null` · 값 · 잘못된 값 · 짝 레포 다섯 경우
+- 옮기지 않은 것: 기본 리뷰어(갈래 A) high·medium 지적에도 반박자를 붙이는 변경. kit 는 이미 갈래를 합친 critical·major 줄 모두에 반박자를 붙인다
 
 - 근거: 서브에이전트에 Skill 도구가 없어 화면 규칙 스킬 `harness-kit:ui-ux-guide` 가 열리지 않았다
 - frontend-engineer frontmatter `tools` 에 `Skill` 을 더한다
