@@ -22,6 +22,18 @@
   - 시험: `tests/review-pending.test.mjs` 에 키 없음 · `null` · 값 · 잘못된 값 · 짝 레포 다섯 경우
 - 옮기지 않은 것: 기본 리뷰어(갈래 A) high·medium 지적에도 반박자를 붙이는 변경. kit 는 이미 갈래를 합친 critical·major 줄 모두에 반박자를 붙인다
 
+## 미발행 — data-migration-engineer 가 두 마이그레이션 스킬을 연다
+
+- 근거: 본문은 두 스킬을 따르라고 하는데, 서브에이전트에 Skill 도구가 없어 열 수 없었다
+- data-migration-engineer frontmatter `tools` 에 `Skill` 을 더한다
+- 「첫 작업 전에 두 스킬을 연다」 절을 더한다
+  - 첫 작업 전에 `Skill(harness-kit:data-migration)` 을 연다
+  - `data.migrationOverlaySkill` 에 스킬 이름이 있으면, 그 스킬도 연다
+  - `data.migrationOverlaySkill` 이 `null` 이면 프로젝트 스킬은 열지 않는다
+- 「응답 형식」에 8번 줄을 더한다: `data-migration: 적용 · overlay: 적용(<스킬 이름>)` 또는 `overlay: 해당 없음(이유)`. 확인 근거는 9번이 된다
+
+## 미발행 — frontend-engineer 가 ui-ux-guide 를 연다
+
 - 근거: 서브에이전트에 Skill 도구가 없어 화면 규칙 스킬 `harness-kit:ui-ux-guide` 가 열리지 않았다
 - frontend-engineer frontmatter `tools` 에 `Skill` 을 더한다
 - 「화면을 바꾸면 ui-ux-guide 를 먼저 연다」 절을 더한다
