@@ -3,6 +3,16 @@
 매니페스트에 `version` 필드를 두지 않는다. 판은 main 커밋 SHA 로 갈린다. 절은 병합 단위로 적는다.
 (0.1.0 까지는 `plugin.json` 과 `marketplace.json` 의 명시 버전을 함께 올렸다.)
 
+## 미발행 — data-migration-engineer 가 두 마이그레이션 스킬을 연다
+
+- 근거: 본문은 두 스킬을 따르라고 하는데, 서브에이전트에 Skill 도구가 없어 열 수 없었다
+- data-migration-engineer frontmatter `tools` 에 `Skill` 을 더한다
+- 「첫 작업 전에 두 스킬을 연다」 절을 더한다
+  - 첫 작업 전에 `Skill(harness-kit:data-migration)` 을 연다
+  - `data.migrationOverlaySkill` 에 스킬 이름이 있으면, 그 스킬도 연다
+  - `data.migrationOverlaySkill` 이 `null` 이면 프로젝트 스킬은 열지 않는다
+- 「응답 형식」에 8번 줄을 더한다: `data-migration: 적용 · overlay: 적용(<스킬 이름>)` 또는 `overlay: 해당 없음(이유)`. 확인 근거는 9번이 된다
+
 ## 미발행 — frontend-engineer 가 ui-ux-guide 를 연다
 
 - 근거: 서브에이전트에 Skill 도구가 없어 화면 규칙 스킬 `harness-kit:ui-ux-guide` 가 열리지 않았다
