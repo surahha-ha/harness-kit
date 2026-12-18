@@ -194,7 +194,7 @@
 
 범위 밖 칸의 목록은 `scripts/tiers.mjs` 의 `INSTRUMENTED_SLOTS` 가 기준이다 — 영수증 `config.slots` 의 `tier` 와 answer-trace 의 `TIER` 줄이 그것을 읽는다.
 
-`project.review` 는 두 범위에 같은 꼴로 넣는다. `null` 칸에는 꺼지는 자산과 단계를 주석으로 단다.
+`project.review` 는 두 범위에 같은 꼴로 넣는다. `null` 칸에는 꺼지는 자산과 단계를 주석으로 단다. 선택 칸 `refuterCap` 은 넣지 않는다(DECISIONS D8 표) — 키가 없으면 반박자 상한이 없다.
 
 ```js
     review: {

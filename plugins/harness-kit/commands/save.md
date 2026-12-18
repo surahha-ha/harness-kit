@@ -11,6 +11,7 @@ description: 테스트 → 커밋 → 푸시. 테스트 명령·보호 브랜치
 
 - 읽는 순서: 현재 레포 config → `project.pairOwner` 가 가리키는 주 레포 config. 짝 공통값(`layout`·`contract`·`git`)은 주 레포에만 있다.
 - 이 커맨드가 읽는 슬롯: `layout` · `sides.*.root` · `sides.*.marker` · `commands.*.testAll` · `commands.be.compile` · `repos.peers` · `contract.beGlobs` · `risk.sharedDbSuites` · `git.protectedBranches` · `git.commitFormat` · `git.commitExecution` · `git.push` · `git.coAuthor` · `git.reviewThreshold` · `review.notesRef` · `review.remote`
+- 선택 칸(키가 없어도 지금 동작으로 돈다 — 설치가 넣지 않는다): `review.refuterCap`
 - 단일 레포에서 `project.commands` 가 없으면 harness 최상위 `commands`(`unitTest` 등)를 읽는다.
   - 이유: 같은 값을 두 곳에 적지 않기 위해서다.
 - **값이 없으면 지어내지 않는다.**
@@ -234,6 +235,17 @@ git diff HEAD --numstat -- <PATHS…> | awk '{f++; a+=$1; d+=$2} END {print "fil
 
 - 호출 프롬프트에는 대상 diff(`git diff HEAD -- <PATHS…>`)와 지적 줄 하나만 담는다. 리뷰어의 추론과 다른 발견은 넘기지 않는다.
 - 결과 반영도 review-pending Step 5 「검증」의 표를 따른다. 반박자 결과가 없는 지적은 원래 값으로 둔다.
+- 반박자 상한도 review-pending Step 5 「검증」을 따른다. 이 diff 하나를 커밋 하나로 본다.
+  - 상한 값은 반박자를 부르기 전에 읽는다.
+
+    ```bash
+    ( cd "<ROOT>" && node "${CLAUDE_PLUGIN_ROOT}/scripts/review-pending.mjs" config ); echo "[exit=$?]"
+    ```
+
+  - 종료 0 · 1 이면 출력의 `refuterCap` 을 쓴다. 종료 1(사후리뷰 칸이 비었다)이어도 이 게이트는 멈추지 않는다.
+  - `refuterCap` 이 `null` 이면 상한이 없다. 지적마다 반박자를 붙인다.
+  - 종료 2 면 상한 없이 붙인다. 보고에 「반박자 상한 못 읽음(<stderr 첫 줄>)」을 적는다.
+  - 상한 때문에 붙이지 않은 지적은 원래 값으로 아래 표에 센다. 목록에 `반박 생략` 을 붙여 보인다.
 
 검증 뒤 목록을 심각도 순으로 보인다. 아래 표는 검증 뒤 값으로 가른다.
 

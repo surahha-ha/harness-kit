@@ -249,6 +249,61 @@ test('config — 짝 레포는 자기 config 에 없는 칸을 pairOwner 주 레
   assert.equal(cfg.from['git.reviewThreshold'], 'pairOwner');
 });
 
+// ── review.refuterCap — 선택 칸(반박자 상한) ──────────────────────────────────
+
+test('refuterCap — 키 없음이면 null 이고 missing 에 넣지 않는다(지금 동작 · 종료 0)', () => {
+  const t = repo();
+  const c = t.run('config');
+  assert.equal(c.code, 0, c.err);
+  const cfg = JSON.parse(c.out);
+  assert.equal(cfg.refuterCap, null);
+  assert.equal(cfg.from['review.refuterCap'], 'missing');
+  assert.deepEqual(cfg.missing, []);
+  assert.deepEqual(cfg.review, REVIEW, 'review 블록의 네 칸은 그대로다');
+});
+
+test('refuterCap — null 이면 null(상한 없음 · 종료 0)', () => {
+  const t = repo(cfgText({ review: { ...REVIEW, refuterCap: null } }));
+  const c = t.run('config');
+  assert.equal(c.code, 0, c.err);
+  const cfg = JSON.parse(c.out);
+  assert.equal(cfg.refuterCap, null);
+  assert.equal(cfg.from['review.refuterCap'], 'self');
+  assert.deepEqual(cfg.missing, []);
+  assert.deepEqual(cfg.review, REVIEW, 'refuterCap 은 review 네 칸에 섞이지 않는다');
+});
+
+test('refuterCap — 값이 있으면 그 수(종료 0) · review null 이면 null', () => {
+  const t = repo(cfgText({ review: { ...REVIEW, refuterCap: 5 } }));
+  const c = t.run('config');
+  assert.equal(c.code, 0, c.err);
+  assert.equal(JSON.parse(c.out).refuterCap, 5);
+  const off = repo(cfgText({ review: null }));
+  const o = off.run('config');
+  assert.equal(o.code, 0, o.err);
+  assert.equal(JSON.parse(o.out).refuterCap, null);
+});
+
+test('refuterCap — 1 이상의 정수가 아니면 config 종료 2(지어내지 않는다)', () => {
+  for (const bad of [0, -1, 2.5, '5', true]) {
+    const t = repo(cfgText({ review: { ...REVIEW, refuterCap: bad } }));
+    const c = t.run('config');
+    assert.equal(c.code, 2, `값 ${JSON.stringify(bad)}`);
+    assert.match(c.err, /refuterCap 은 1 이상의 정수이거나 null/);
+  }
+});
+
+test('refuterCap — 짝 레포는 자기 config 에 키가 없으면 pairOwner 값을 읽는다', () => {
+  const base = mkdtempSync(path.join(os.tmpdir(), 'hk-rp-cap-'));
+  repo(cfgText({ review: { ...REVIEW, refuterCap: 3 } }), path.join(base, 'api'));
+  const web = repo(cfgText({ extra: "    pairOwner: '../api',\n" }), path.join(base, 'web'));
+  const c = web.run('config');
+  assert.equal(c.code, 0, c.err);
+  const cfg = JSON.parse(c.out);
+  assert.equal(cfg.refuterCap, 3);
+  assert.equal(cfg.from['review.refuterCap'], 'pairOwner');
+});
+
 // ── lanes — 리뷰 갈래 고르기 ─────────────────────────────────────────────────
 
 /** 파일 하나의 -U0 diff 글. added·removed 는 줄 배열. */

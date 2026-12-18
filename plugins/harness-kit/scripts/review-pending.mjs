@@ -19,6 +19,8 @@
  *   예외: git.reviewThreshold 는 키가 없어도 돈다(전부 대상 · grade unknown). null 이면 전부 대상 · grade all.
  * - review 가 null 이거나 review.notesRef 가 null 이면 사후리뷰가 꺼진 것이다 — unreviewed 는 0건, note 는 쓰지 않는다.
  * - review.remote 가 null 이면 원격이 없는 레포다 — 통합 브랜치는 로컬 브랜치로 본다. fetch·push 는 커맨드가 건너뛴다.
+ * - review.refuterCap 은 선택 칸이다 — 키가 없거나 null 이면 refuterCap = null(반박자 상한 없음)이고 missing 에 넣지 않는다.
+ *   값은 1 이상의 정수만 받는다. 그 밖의 값이면 config 를 읽지 못한 것으로 본다(종료 2).
  *
  * 이 스크립트는 notes ref 말고는 git 에 쓰지 않는다 — 코드·커밋·워킹트리를 바꾸지 않고, fetch·push 도 하지 않는다.
  */
@@ -54,7 +56,7 @@ function pick(project, parts) {
 
 /**
  * 리뷰 설정을 푼다. 칸마다 자기 config → pairOwner config 순으로 찾는다(README 읽기 규칙 3).
- * @returns {{ root, configFile, owner, review:{notesRef,integrationBranch,remote,batchAsk}, threshold, from, missing, disabled, refs }}
+ * @returns {{ root, configFile, owner, review:{notesRef,integrationBranch,remote,batchAsk}, threshold, refuterCap, from, missing, disabled, refs }}
  */
 export async function resolveConfig(root) {
   const configFile = path.join(root, CONFIG);
@@ -78,6 +80,14 @@ export async function resolveConfig(root) {
   };
   const review = Object.fromEntries(REVIEW_KEYS.map((k) => [k, get(['review', k])]));
   const threshold = get(['git', 'reviewThreshold']);
+  // 선택 칸 — 키가 없어도 missing 에 넣지 않는다(없음·null = 상한 없음, 지금 동작)
+  let cap = pick(sp, ['review', 'refuterCap']);
+  from['review.refuterCap'] = 'self';
+  if (cap === MISSING && op) { cap = pick(op, ['review', 'refuterCap']); from['review.refuterCap'] = 'pairOwner'; }
+  if (cap === MISSING) { from['review.refuterCap'] = 'missing'; cap = null; }
+  if (cap !== null && !(Number.isInteger(cap) && cap >= 1)) {
+    throw new Error(`project.review.refuterCap 은 1 이상의 정수이거나 null 이다(지금 값 ${JSON.stringify(cap)}) — 칸을 고치거나 지운다`);
+  }
   const disabled = review.notesRef === null;
   const refs = disabled || review.notesRef === undefined ? null : {
     notes: `refs/notes/${review.notesRef}`,
@@ -86,6 +96,7 @@ export async function resolveConfig(root) {
   return {
     root: root.replace(/\\/g, '/'), configFile: configFile.replace(/\\/g, '/'), owner: ownerFile && ownerFile.replace(/\\/g, '/'),
     review, threshold: threshold === undefined ? null : threshold, thresholdState: threshold === undefined ? 'missing' : threshold === null ? 'null' : 'value',
+    refuterCap: cap,
     from, missing, disabled, refs,
   };
 }
