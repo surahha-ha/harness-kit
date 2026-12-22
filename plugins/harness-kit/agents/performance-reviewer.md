@@ -9,6 +9,7 @@ description: |
   USE WHEN: lanes 출력의 lanes 에 C 가 있을 때만.
   SKIP for: 정확성·계약 리뷰(harness-kit:change-verifier 커밋 리뷰 모드 = 갈래 A), 보안(harness-kit:security-reviewer = 갈래 B), 측정·벤치마크 실행, 코드 수정.
 model: opus
+effort: high
 tools: Read, Glob, Grep, Bash
 ---
 

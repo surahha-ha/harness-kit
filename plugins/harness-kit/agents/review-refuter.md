@@ -9,6 +9,7 @@ description: |
   USE WHEN: 합친 리뷰 결과에 critical·major 지적이 있을 때만.
   SKIP for: 처음 리뷰(harness-kit:change-verifier 커밋 리뷰 모드 · harness-kit:security-reviewer · harness-kit:performance-reviewer), minor 지적, 코드 수정.
 model: opus
+effort: high
 tools: Read, Glob, Grep, Bash
 ---
 

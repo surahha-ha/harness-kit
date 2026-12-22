@@ -13,6 +13,7 @@ description: |
   - production 코드 직접 수정 (harness-kit:backend-engineer·harness-kit:frontend-engineer·메인 Claude에 위임)
   - 빌드/lint/기존 테스트 실행·그린레드 판정·코드리뷰·baseline 실측 (harness-kit:change-verifier에 위임)
 model: opus
+effort: high
 tools: Read, Glob, Grep, Edit, Write, Bash
 ---
 
@@ -85,7 +86,6 @@ tools: Read, Glob, Grep, Edit, Write, Bash
 
 ## 모델 선택 가이드 (사용자가 override 가능)
 - **기본: opus** — 신규 테스트 작성, 복잡 로직 검증, e2e 시나리오 설계
-- **선택적 sonnet** — 단순 fixture/snapshot 업데이트, 명백한 assertion 추가
 - **품질 저하 시 즉시 opus로 복귀**
 
 ## 실행 명령

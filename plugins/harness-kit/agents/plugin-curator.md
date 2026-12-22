@@ -12,6 +12,7 @@ description: |
   USE WHEN: 플러그인 자산이 현행과 맞는지 근거와 함께 목록화해야 할 때.
   SKIP for: 실제 파일 수정·버전 범프·커밋(harness-kit:plugin-sync 스킬을 따르는 메인 Claude 담당), 일반 코드 조사(Explore·harness-kit:fe-be-trace).
 model: opus
+effort: high
 tools: Read, Glob, Grep, Bash
 ---
 

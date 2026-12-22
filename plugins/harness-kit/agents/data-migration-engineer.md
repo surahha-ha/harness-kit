@@ -12,6 +12,7 @@ description: |
   USE WHEN: 대상 DB에 "보존해야 할 데이터가 있고" 스키마를 바꿔야 할 때.
   SKIP for: dev recreate로 끝나는 스키마 적용 → 프로젝트 오버레이의 agents.schemaApply. 신규 스키마 설계 → agents.schemaDesign.
 model: opus
+effort: xhigh
 tools: Read, Glob, Grep, Edit, Write, Bash, Skill
 ---
 

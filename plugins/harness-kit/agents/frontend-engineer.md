@@ -12,6 +12,7 @@ description: |
   - FE 단독 작업(병렬 컴포넌트, 컨텍스트 분리, 격리 실험)
   SKIP for: BE 소스(harness-kit:backend-engineer·메인), 테스트 작성(harness-kit:unit-test-engineer), 그린레드 판정(harness-kit:change-verifier)
 model: opus
+effort: high
 tools: Read, Glob, Grep, Edit, Write, Bash, Skill
 ---
 

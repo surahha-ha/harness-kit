@@ -10,6 +10,7 @@ description: |
   호출 방법: subagent_type="harness-kit:backend-engineer" 지정.
   SKIP for: 단위 테스트 작성(harness-kit:unit-test-engineer), 스키마 설계·DDL 산출물(프로젝트 오버레이의 agents.schemaDesign / agents.schemaApply)
 model: opus
+effort: high
 tools: Read, Glob, Grep, Edit, Write, Bash
 ---
 

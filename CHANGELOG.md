@@ -3,6 +3,16 @@
 매니페스트에 `version` 필드를 두지 않는다. 판은 main 커밋 SHA 로 갈린다. 절은 병합 단위로 적는다.
 (0.1.0 까지는 `plugin.json` 과 `marketplace.json` 의 명시 버전을 함께 올렸다.)
 
+## 미발행 — 에이전트 9종에 effort 를 적는다
+
+- 근거: frontmatter 에 `effort` 가 없으면 에이전트가 세션 effort 를 따른다. 세션이 `medium` 이면 구현 · 리뷰도 `medium` 으로 돈다
+- 에이전트 9종 frontmatter 에 `effort` 를 더한다. `model: opus` 는 그대로다
+  - `high` 8종: backend-engineer · frontend-engineer · unit-test-engineer · change-verifier · security-reviewer · performance-reviewer · review-refuter · plugin-curator
+  - `xhigh` 1종: data-migration-engineer. 운영 데이터 손실 위험이 있다
+- 호출할 때 `effort` 를 주면 그 값이 이긴다
+- 세션 effort 가 `high` 보다 낮은 설치처는 이 에이전트들의 토큰과 시간이 늘 수 있다
+- unit-test-engineer 「모델 선택 가이드」의 「선택적 sonnet」 줄을 지운다. 테스트 작성도 구현과 같은 기준으로 돌린다
+
 ## 미발행 — change-verifier 상시 점검 넷 · 선택 칸 반박자 상한
 
 - 근거: 프로젝트 오버레이 플러그인이 kit change-verifier · review-pending 을 포크해 먼저 넣은 개선 가운데 범용인 둘만 옮긴다(사용자 결정 2026-12-17)
