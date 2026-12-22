@@ -98,7 +98,7 @@
 | 질문 | 라이트 | 계측 |
 | - | - | - |
 | D1 · D2(D2-2) · D3 · D6(D6-2) · D4 · D5 | 묻는다 | 묻는다 |
-| D7 `testFirst.enabled`·`scopes`·`testLookup`·`exempt` · `commands.e2e` · `approvals.*` · `project.plugin` | 묻는다 | 묻는다 |
+| D7 `testFirst.enabled`·`scopes`·`testLookup`·`exempt` · `commands.e2e` · `approvals.*` | 묻는다 | 묻는다 |
 | D7 `testFirst.auditOnStop` | 묻지 않는다 — `false`(턴 종료 훅이 없어 돌지 않는다) | 묻는다 |
 | D7 `qualityCycle.evidence` · `drift.mirrors` | 묻지 않는다 — example 기본값(비움) | 묻는다 |
 | D7 `project.memory.slugs` · D8 kit `project.docs.archiveDir`·`pathValidator`·`autoloaded` — **docs-setup 이 정하는 넷뿐**(`tiers.mjs` `LIGHT_DEFERRED` = docs-setup `ARCHIVE_CYCLE`) | 묻지 않는다 — **키를 넣지 않는다**(읽는 자산이 쓸 때 묻는다 · `install.mjs slots` 가 `DEFER` 로 낸다). 10단계 문서 구조 질문이 채운다 | 묻는다 |
@@ -334,7 +334,7 @@
 - 선택지 — 바뀌는 것
   - **설치 커밋 실행** — 9단계가 경로 지정 커밋을 한다.
   - **커밋 메시지만 건넴** — 9단계가 메시지 파일만 건넨다.
-  - `project.git.commitExecution` — `'auto'` 면 kit save·plugin-sync·archive-cycle 이 경로 지정 커밋까지 실행하고, `'message-only'` 면 메시지와 명령만 낸다. 이 둘뿐이다.
+  - `project.git.commitExecution` — `'auto'` 면 kit save·archive-cycle 이 경로 지정 커밋까지 실행하고, `'message-only'` 면 메시지와 명령만 낸다. 이 둘뿐이다.
   - `project.git.push` — `'auto'` | `'ask'` | `'never'`. kit save 가 push 를 바로 하나, 묻나, 하지 않나.
     - **이 답과 가드의 push 규칙(D4·D6-2 의 `git push` ask·deny)은 서로 짝이다.** 둘을 따로 정하면 어긋난다.
     - 가드가 push 를 deny 로 막으면 `'auto'`·`'ask'` 는 쓸모가 없다. 그때는 `'never'` 를 권한다.
@@ -456,8 +456,6 @@ D6 에서 플러그인을 끄기로 했을 때만 묻는다. 시험 설치에서
 | `drift.mirrors` | 짝의 한쪽이 레포 밖·개인 절대경로다 | 넣지 않는다 |
 | `project.memory.slugs` | 이 레포의 메모리 디렉토리가 있고 슬러그에 사용자 이름·홈 경로가 없다 | 넣는다. 대소문자만 다른 두 슬러그(`C--x`·`c--x`)는 Windows 에서 같은 폴더라 하나로 센다 |
 | `project.memory.slugs` | 슬러그에 사용자 이름이 들어가거나 메모리 디렉토리가 없다 | `null` + 주석 「docs-setup 에서 정함 — 그전까지 archive-cycle 의 메모리 계측이 건너뛴다」 |
-| `project.plugin` | 레포 안 플러그인 디렉토리가 정본이다(레포 문서가 거기서 고친다고 적었다) | 채운다 |
-| `project.plugin` | 플러그인 디렉토리가 `.claude/` 등의 미러이거나 플러그인이 없다 | `null` — kit plugin-sync 는 플러그인을 정본으로 보아 방향이 반대다 |
 | `approvals.*` | 레포 문서에 승인 주체·절차가 있다 | 그 역할 |
 | `approvals.*` | 없다 | `destructive` 는 「레포 소유자 — 실행 직전 대화로 승인」, 나머지는 `null` |
 
@@ -487,7 +485,6 @@ D6 에서 플러그인을 끄기로 했을 때만 묻는다. 시험 설치에서
   - `drift.mirrors` — `node .harness/drift-watch.mjs` 가 짝의 어긋남을 보고한다.
     - 개인 PC 의 절대경로를 가리키는 미러는 커밋되는 config 에 넣지 않는다.
   - `project.memory.slugs` — kit archive-cycle·qa-cycle 이 그 메모리 디렉토리를 읽는다. PC 마다 다른 값이다.
-  - `project.plugin` — kit plugin-sync·plugin-curator 가 이 레포를 플러그인 정본으로 다룬다.
   - `approvals.*` — 승인 문구에 쓰인다. 사람 이름 대신 역할을 적는다.
   - `testFirst.scopes` 초안 — 꺼진 채라 아무것도 막지 않는다. 나중에 `--audit` 으로 셀 때 쓸 출발점이다.
   - `commands.e2e` — 게이트의 품질 사이클이 묻지 않고 돌리는 명령이다.
@@ -528,7 +525,6 @@ harness-kit 의 스킬·커맨드·에이전트는 config `project` 블록의 �
 | `memory.slugs` | archive-cycle · qa-cycle | 메모리 계측·정리 | D7 규칙대로(근거 있을 때만, 대소문자 차이는 하나로) |
 | `memory.policy` | qa-cycle | 백로그 기록 위치 안내 | **두 범위 모두** 근거로 채운다(레포 문서의 백로그 위치). 없으면 `null` + 주석. 재설치면 `PREV` 값을 권한다 |
 | `agents` | coordinator · 에이전트 | 역할 덮어쓰기 — 기본값으로 돈다 | 레포에 같은 역할 에이전트가 있을 때만 채운다 |
-| `plugin` | plugin-sync · plugin-curator | 플러그인 정본 작업 | D7 규칙대로 |
 
 표 주 — `docs.archiveDir`·`pathValidator`·`autoloaded` 줄:
 
