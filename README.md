@@ -13,7 +13,7 @@
 
 ## 구성
 
-스킬 11 · 에이전트 9 · 커맨드 2 · 훅 0
+스킬 10 · 에이전트 8 · 커맨드 2 · 훅 0
 
 | 종류 | 이름 | 언제 쓰나 |
 | - | - | - |
@@ -24,7 +24,6 @@
 | 스킬 | `archive-cycle` | 쌓인 메모리·문서를 계측 → 판정 → 이관 → 연표 접기 → 검증 |
 | 스킬 | `ui-ux-guide` | 화면·문구·인터랙션을 만들거나 고칠 때 6단계 + 7원칙 + 체크리스트 |
 | 스킬 | `data-migration` | 데이터가 있는 DB 의 스키마 이행 · 타 서비스 ETL |
-| 스킬 | `plugin-sync` | 플러그인(이 플러그인 또는 프로젝트 오버레이) 최신화 사이클 — 명시 호출 전용 |
 | 스킬 | `harness-install` | "하네스 설치해줘" — harness-agent 게이트와 이 플러그인을 함께 설치(아래 세부) |
 | 스킬 | `harness-uninstall` | "하네스 제거해줘" · "하네스 재설치" — harness-install 이 넣은 것만 걷어 냄(아래 세부) |
 | 스킬 | `docs-setup` | "문서 구조 잡아줘" — 문서 구조를 세우고 끝난 문서를 옮김(아래 세부) |
@@ -36,7 +35,6 @@
 | 에이전트 | `performance-reviewer` | diff 리뷰 갈래 C 성능·CPU — 스크립트가 켤 때만(읽기 전용) |
 | 에이전트 | `review-refuter` | diff 리뷰 검증 — critical·major 지적마다 하나, 지적이 틀렸음을 보이려 시도(읽기 전용) |
 | 에이전트 | `data-migration-engineer` | `data-migration` 절차 실행 |
-| 에이전트 | `plugin-curator` | 플러그인 드리프트 감사(읽기 전용) |
 | 커맨드 | `/harness-kit:save` | 테스트 → 커밋 → 푸시 |
 | 커맨드 | `/harness-kit:review-pending` | 리뷰를 거치지 않은 커밋을 커밋 하나씩 사후리뷰 → 결과를 git notes 에 기록(아래 세부) |
 
@@ -225,7 +223,7 @@ node <harness-kit 플러그인>/scripts/graft-localize.mjs localize <레포 루�
 | - | - | - |
 | `layout` | `'single'` \| `'paired'` — 한 레포인가, BE·FE 가 짝 레포로 나뉘었나 | coordinator · save · backend/frontend |
 | `pairOwner` | 짝 레포 쪽에서만: 주 레포 상대경로. 주 레포는 `null` | 전부(읽기 순서) |
-| `repos.peers` | (harness 기존 슬롯) 짝 레포 `{ name, path, detect }` | coordinator · save · plugin-curator |
+| `repos.peers` | (harness 기존 슬롯) 짝 레포 `{ name, path, detect }` | coordinator · save |
 | `sides.be` · `sides.fe` | `root`(상대경로) · `marker`(판별 파일) · `stack` · `persistence`(BE) · `conventionsDoc` · `uiTipsDoc`(FE) | 에이전트 · fe-be-trace · save |
 | `commands.be` | `build` · `compile` · `testAll` · `testOne` · `run` — 명령 문자열, **파이프 금지** | 에이전트 · qa-cycle · save |
 | `commands.fe` | `dev` · `devMock` · `build` · `lint` · `testAll` · `testOne` · `e2e` — 같은 형식 | 에이전트 · qa-cycle · ui-ux-guide · save |
@@ -234,11 +232,10 @@ node <harness-kit 플러그인>/scripts/graft-localize.mjs localize <레포 루�
 | `data` | `schemaMgmt`(`'flyway'` \| `'liquibase'` \| `'init-sql'`) · `schemaHome` · `schemaProcedureSkill` · `migrationOverlaySkill` · `namingPlanDoc` | data-migration · coordinator |
 | `risk` | `sharedDbSuites` · `sharedDbProfiles` · `devServer` · `destructive` — 표 아래 「`risk` 하위 키」 | change-verifier · unit-test-engineer · save · data-migration · frontend-engineer(`devServer`) |
 | `docs` | `domainIndex` · `screenMap` · `repoMap` · `testGuide` · `uiUxRules` · `archiveDir` · `pathValidator` · `autoloaded`(자동 로드 `CLAUDE.md` 목록) | 여러 자산 · `archiveDir`·`pathValidator`·`autoloaded` 는 docs-setup 이 채운다 |
-| `git` | `protectedBranches` · `commitFormat`(한 문장) · `commitExecution`(`'auto'` \| `'message-only'`) · `push`(`'auto'` \| `'ask'` \| `'never'`) · `coAuthor`(trailer 허용 여부) · `reviewThreshold`(`{ files, lines }` — 둘 다 0 이상의 수) | save · frontend-engineer · plugin-sync·archive-cycle(`commitExecution`) · review-pending(`reviewThreshold`·`push`) |
+| `git` | `protectedBranches` · `commitFormat`(한 문장) · `commitExecution`(`'auto'` \| `'message-only'`) · `push`(`'auto'` \| `'ask'` \| `'never'`) · `coAuthor`(trailer 허용 여부) · `reviewThreshold`(`{ files, lines }` — 둘 다 0 이상의 수) | save · frontend-engineer · archive-cycle(`commitExecution`) · review-pending(`reviewThreshold`·`push`) |
 | `review` | `notesRef` · `integrationBranch` · `remote` · `batchAsk` · `refuterCap`(선택) — 표 아래 「`review` 하위 키」. 임계는 `git.reviewThreshold` 를 같이 쓴다 | review-pending · save(`notesRef` · `remote` · `refuterCap`) |
 | `agents` | 역할 → 에이전트 이름 덮어쓰기. 역할: `schemaDesign` · `schemaApply` · `migration` · `backend` · `frontend` · `testAuthor` · `verifier` | coordinator · 에이전트 · plan-design(`schemaDesign`) |
 | `memory` | `slugs`(`~/.claude/projects/` 아래 메모리 디렉토리 이름) · `policy`(백로그를 어디에 남기나 — 한 문장) | archive-cycle · qa-cycle · docs-setup(채움) |
-| `plugin` | 플러그인 정본 레포에서만: `canonicalRepo` · `canonicalBranch` · `dir` · `marketplaceFile` · `readme` · `mirrorScript` · `hookTests` · `auditSources` | plugin-sync · plugin-curator |
 
 **`risk` 하위 키**
 
@@ -331,7 +328,6 @@ export default {
     review: { notesRef: 'harness-review', integrationBranch: 'main', remote: 'origin', batchAsk: 5 },
     agents: { schemaDesign: 'orders:db-architect', schemaApply: null },
     memory: { slugs: ['<orders-api 메모리 디렉토리>'], policy: '백로그는 docs/plans/backlog.md 에 추가' },
-    plugin: null,
   },
   // … harness-agent 의 나머지 슬롯(dangerGuard · testFirst · drift …)
 };

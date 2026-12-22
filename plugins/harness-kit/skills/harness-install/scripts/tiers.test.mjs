@@ -65,7 +65,6 @@ ok(normTier('라이트') === 'light' && normTier('계측') === 'instrumented' &&
     e2e: null, // qa-cycle 이 건너뛴다
     git: null, // archive-cycle 이 건너뛴다
     layout: null, // coordinator 가 건너뛴다
-    plugin: null, // plugin-sync 가 건너뛴다
     repos: null, // coordinator 가 건너뛴다
     review: null, // review-pending 이 건너뛴다
     risk: null, // coordinator 가 건너뛴다
@@ -95,7 +94,6 @@ ok(normTier('라이트') === 'light' && normTier('계측') === 'instrumented' &&
     e2e: null, // qa-cycle 이 건너뛴다
     git: null, // archive-cycle 이 건너뛴다
     layout: null, // coordinator 가 건너뛴다
-    plugin: null, // plugin-sync 가 건너뛴다
     repos: null, // coordinator 가 건너뛴다
     review: null, // review-pending 이 건너뛴다
     risk: null, // coordinator 가 건너뛴다
@@ -133,7 +131,6 @@ ok(REVIEW_KEYS.every((k) => tierOfSlot(`project.review.${k}`) === 'light' && !de
     e2e: null, // qa-cycle 이 건너뛴다
     git: null, // archive-cycle 이 건너뛴다
     layout: null, // coordinator 가 건너뛴다
-    plugin: null, // plugin-sync 가 건너뛴다
     repos: null, // coordinator 가 건너뛴다
     risk: null, // coordinator 가 건너뛴다
     sides: null, // coordinator 가 건너뛴다
