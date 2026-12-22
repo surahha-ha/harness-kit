@@ -2,7 +2,7 @@
 // graft init 흉내의 값은 graft 0.12.1 dist/claude/settings-merge.js · init.js 를 옮긴 것이다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, rmSync, readdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, rmSync, readdirSync, symlinkSync, unlinkSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
@@ -454,6 +454,15 @@ test('exclude 블록 — 없으면 넣고, 있으면 빠진 줄만 끝 표시 �
   assert.equal(b, a.replace('/graft/\r\n# harness-kit graft-localize:end', '/graft/\r\n/.mcp.json\r\n# harness-kit graft-localize:end'));
   assert.equal(addBlock(b, ['/.mcp.json', '/graft/']), b, '이미 다 있으면 그대로');
   assert.equal(removeBlock(b).text, '*.log\r\n');
+});
+
+test('직접 실행 — 정션·심볼릭 링크 경로로 불러도 CLI 가 돈다', () => {
+  const link = path.join(mkdtempSync(path.join(os.tmpdir(), 'hk-link-')), 'scripts');
+  symlinkSync(path.dirname(SCRIPT), link, 'junction');
+  const r = spawnSync(process.execPath, [path.join(link, 'graft-localize.mjs')], { encoding: 'utf8' });
+  unlinkSync(link);
+  assert.equal(r.status, 2, '인자가 없으면 사용법과 종료 2');
+  assert.match(r.stderr, /^사용: node graft-localize\.mjs/);
 });
 
 test('.gitignore — graft 가 인정하는 줄이 이미 있으면 블록을 더하지 않는다', () => {

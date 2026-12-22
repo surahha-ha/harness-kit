@@ -10,12 +10,13 @@ argument-hint: "[<rev 범위> 예: main..HEAD]"
 
 - 대상이 되는 커밋
   - IDE·터미널에서 한 커밋
-  - save 가 임계 미만이라 리뷰 없이 한 커밋
+  - save 가 리뷰 없이 한 커밋(`git.reviewThreshold` 가 `null` 이라 게이트를 건너뛴 것)
   - 리뷰에 critical·major 발견이 있었는데 그대로 한 커밋
+  - save 가 리뷰한 내용과 다르게 만들어진 커밋
+- 임계(`git.reviewThreshold`) 미만인 커밋은 대상이 아니다. 거른 건수만 낸다(Step 3).
 - notes 는 커밋을 다시 쓰지 않는다. 그래서 이미 push 한 커밋에도 기록을 남길 수 있다.
 - 리뷰는 세 갈래다. 갈래 A(정확성, `harness-kit:change-verifier`)는 늘 돈다. B(보안)·C(성능)는 스크립트가 켤 때만 돈다(Step 5).
-- critical·major 지적은 반박자(`harness-kit:review-refuter`)가 하나씩 한 번 더 본다. 판정은 그 검증 뒤 값으로 한다(Step 5 「검증」).
-  - `review.refuterCap` 이 있으면 커밋당 반박자를 그 수까지만 붙인다. 없으면 지적마다 붙인다.
+- critical·major 지적은 반박자(`harness-kit:review-refuter`)가 하나씩 한 번 더 본다. 판정은 그 검증 뒤 값으로 한다. 반박자 상한도 그 절이 정한다(Step 5 「검증」).
 - 🔴 **이 커맨드는 코드를 고치지 않는다.**
   - fail 이면 보고만 한다.
   - 고칠지는 사용자가 정한다. 고칠 때는 새 커밋으로 한다(`/harness-kit:save`).
@@ -36,7 +37,8 @@ argument-hint: "[<rev 범위> 예: main..HEAD]"
   - `review` 또는 `review.notesRef` 가 `null` 이면 사후리뷰가 꺼져 있다. 「사후리뷰 꺼짐(project.review null)」을 보고하고 끝낸다.
   - `review.remote` 가 `null` 이면 원격이 없는 레포다. 원격 기록 받기(Step 2)와 올리기(Step 7)를 건너뛴다. 보고에 「원격 없음 — 받기·올리기 건너뜀」을 적는다.
   - `git.reviewThreshold` 가 `null` 이거나 키가 없으면 범위 안의 커밋을 모두 대상으로 본다(크기로 거르지 않는다).
-  - `review.refuterCap` 은 선택 칸이다. 키가 없거나 `null` 이면 반박자 상한이 없다(Step 5 「검증」). 묻지 않는다.
+  - `git.reviewThreshold` 의 값은 `{ files, lines }` 다. 둘 다 0 이상의 수가 아니면 스크립트가 종료 2 로 멈춘다.
+  - `review.refuterCap` 은 키가 없어도 묻지 않는다(Step 5 「검증」).
 
 ## 말 풀이
 
@@ -53,7 +55,7 @@ argument-hint: "[<rev 범위> 예: main..HEAD]"
 | 심각도(critical · major · minor) | 결함이 얼마나 번지는가. 정의는 change-verifier 「커밋 리뷰 모드」 규칙 4·5 |
 | 갈래(A · B · C) | 리뷰가 보는 쪽 — 정확성 · 보안 · 성능. 갈래마다 리뷰어가 따로 붙는다 |
 | 반박자 · 검증 | critical·major 지적이 틀렸음을 보이려 시도하는 두 번째 리뷰어. 지적 하나에 하나씩 붙는다 |
-| 반박자 상한(`review.refuterCap`) · 반박 생략 | 커밋 하나에 붙이는 반박자의 최대 수. 넘은 지적은 반박 없이 원래 값으로 둔다. 그 수가 「반박 생략」이다 |
+| 반박자 상한(`review.refuterCap`) · 반박 생략 | 커밋 하나에 붙이는 반박자의 최대 수 · 그 수를 넘어 반박하지 않은 지적(Step 5 「검증」) |
 
 ## Step 0: 스크립트 경로
 
@@ -83,7 +85,7 @@ echo "[exit=$ec]"; cat "$T/rp-config.json" "$T/rp-config.err"
 - `refs.notes` — 이 PC 의 리뷰 기록 ref
 - `refs.tracking` — 받아 둔 기록 ref(`review.remote` 가 `null` 이면 `null`)
 - `review.remote` · `review.batchAsk`
-- `refuterCap` — 커밋당 반박자 상한. `null` 이면 상한이 없다(키가 없을 때도 `null` 이다)
+- `refuterCap` — 커밋당 반박자 상한(Step 5 「검증」)
 - `disabled` 가 `true` 면 사후리뷰 꺼짐이다. 보고하고 끝낸다.
 
 ## Step 2: 원격 리뷰 기록 받기
@@ -126,7 +128,7 @@ echo "[exit=$ec]"; cat "$T/rp-pending.json" "$T/rp-pending.err"
 
 > 🔴 **파이프로 넘기지 않는다. 판정은 `$ec` 로 한다.** `0` = 대상 없음 · `1` = 대상 있음(**오류가 아니다**) · `2` = 오류(stderr 를 보고하고 멈춘다).
 
-결과는 `{ range, rangeNote, threshold, refs, commits: [{ sha, subject, grade, rules, files, lines }] }` 다.
+결과는 `{ range, rangeNote, threshold, refs, commits: [{ sha, subject, grade, rules, files, lines }], failed: [{ sha, subject }], belowThreshold }` 다.
 
 | `grade` | 뜻 | `rules` |
 | - | - | - |
@@ -136,7 +138,14 @@ echo "[exit=$ec]"; cat "$T/rp-pending.json" "$T/rp-pending.err"
 
 - 병합 커밋은 빠진다. 첫 부모 대비 diff 가 병합해 온 커밋 전체라 각 커밋과 두 번 잡히기 때문이다.
 - 리뷰 기록이 있는 커밋은 verdict 와 관계없이 빠진다. fail 도 리뷰한 커밋이다.
+- `failed` 는 범위 안에서 최신 리뷰 기록이 fail 인 커밋이다. 이번 실행의 대상이 아니다.
+  - 있으면 건수와 sha 를 반드시 보고한다. 말은 「fail 기록이 남아 있다」까지만 한다.
+  - 뒤 커밋에서 고쳤는지는 스크립트가 모른다. 「고쳐지지 않았다」고 적지 않는다.
+  - 이 기록을 스스로 pass 로 바꾸지 않는다. 지적 위치는 `git notes --ref=<NOTES> show <sha>` 로 본다. 거기 없으면 `--ref=<TRACKING>` 으로 본다.
+- `belowThreshold` 는 리뷰 기록이 없지만 임계 미만이라 거른 커밋 수다. 1 이상이면 범위 줄에 적는다.
 - 대상이 0건이면 「사후리뷰 대상 없음(범위: …)」을 보고하고 끝낸다. 이번에 남긴 기록이 없으니 올리기도 묻지 않는다.
+  - `belowThreshold` 가 1 이상이면 그 줄 뒤에 ` · 임계 미만이라 거름 <N>건` 을 붙인다.
+  - `failed` 가 1건 이상이면 다음 줄에 「fail 기록이 남아 있다 <N>건: <sha>, …」를 적는다.
   - Step 2 의 받기가 실패했으면(`couldn't find remote ref` 제외) 그 줄 뒤에 ` · 원격 리뷰 기록 받기: 실패(<사유>)` 를 붙인다.
 
 ## Step 4: 대상이 많으면 먼저 묻는다
@@ -188,7 +197,7 @@ node "<RP>" lanes <sha> --json; echo "[exit=$?]"
 ```
 
 - 출력은 `{ source, lanes, reasons: { B, C }, skipped }` 다. 이유 하나는 `{ file, line, kind, pattern, text }` 다.
-- 켜는 기준은 바뀐 경로의 낱말과 추가 줄(인가 검사는 지운 줄도)의 패턴이다. 문서·시험·잠금 파일과 문서 폴더(`doc/` · `docs/`)의 `.sql` 은 보지 않는다. 패턴 목록은 스크립트 `LANE_RULES` 가 SSOT 다.
+- 켜는 기준은 바뀐 경로의 낱말과 추가 줄(인가 검사는 지운 줄도)의 패턴이다. 이름이 바뀐 파일은 옛 경로도 본다(`old-path:<낱말>`). 문서·시험·잠금 파일과 문서 폴더(`doc/` · `docs/`)의 `.sql` 은 보지 않는다. 패턴 목록은 스크립트 `LANE_RULES` 가 SSOT 다.
 - 종료 2 면 그 커밋은 A·B·C 를 모두 부른다. 결과 요약에 「lanes 실패 — 모두」를 적는다.
 - 갈래를 손으로 더하거나 빼지 않는다. 늘 같은 diff 에 같은 갈래가 돌아야 기록을 비교할 수 있다.
 
@@ -220,7 +229,7 @@ node "<RP>" lanes <sha> --json; echo "[exit=$?]"
 
 합친 목록에 `critical`·`major` 줄이 있으면 그 줄마다 `harness-kit:review-refuter` 를 하나씩 붙인다. 없으면 이 단계를 건너뛴다.
 
-`refuterCap`(Step 1)이 `null` 이 아니면 커밋마다 반박자를 그 수까지만 붙인다. `null` 이면 이 상한 절차가 없다. 모든 `critical`·`major` 줄에 붙인다.
+`refuterCap`(Step 1)이 `null` 이 아니면 커밋마다 반박자를 그 수까지만 붙인다. `null` 이면 이 상한 절차가 없다(키가 없을 때도 `null` 이다). 모든 `critical`·`major` 줄에 붙인다.
 
 1. 커밋 하나의 `critical`·`major` 줄을 아래 순서로 세운다.
    1. 심각도 — `critical` 다음 `major`
@@ -268,21 +277,26 @@ node "<RP>" note <sha> fail --summary "<요약>"; echo "[exit=$?]"
   Summary: 발견 없음
   ```
 
-- 요약은 한 줄이다.
-  - 합친 summary 문구를 쓴다.
-  - minor 가 있으면 verdict 와 관계없이 끝에 ` · minor <파일:행>, <파일:행>` 을 붙인다. `번짐 의심` 이면 위치 뒤에 `(번짐 의심)` 을 붙인다. 6건 이상이면 앞 5건과 `외 <N>건` 만 적는다.
+- 요약은 한 줄이다. 아래 순서로 잇는다.
+  - 합친 summary 문구를 맨 앞에 쓴다. `note` 는 맨 앞 집계로 verdict 를 대조한다.
+  - critical·major 가 있으면 ` · critical <파일:행>, <파일:행>` · ` · major <파일:행>, <파일:행>` 을 붙인다. 하나도 줄이지 않는다.
+    - 이유: fail 커밋은 다음 목록에서 빠진다. 위치가 없으면 막아야 할 곳을 다시 찾지 못한다.
+  - minor 가 있으면 verdict 와 관계없이 ` · minor <파일:행>, <파일:행>` 을 붙인다. `번짐 의심` 이면 위치 뒤에 `(번짐 의심)` 을 붙인다. 6건 이상이면 앞 5건과 `외 <N>건` 만 적는다.
+  - 반박자가 `틀림` 으로 뺀 지적마다 ` · 반박됨 <파일:행>(<반박 근거 한 줄>)` 을 붙인다. 근거에는 반박자가 댄 `파일:행` 을 하나 이상 넣는다.
   - 그 커밋의 「반박 생략 N건」(Step 5 「검증」)이 1 이상이면 맨 끝에 ` · 반박 생략 <N>건` 을 붙인다. 0 이면 붙이지 않는다.
   - 셸이 해석하는 `"` · `$` · 백틱은 빼고 적는다.
 
   ```text
   Summary: critical 0 · major 0 · minor 2 — 금액 0.005 에서 반올림이 한 자리 짧다 · minor src/order/round.js:30(번짐 의심), src/order/format.js:12
+  Summary: critical 1 · major 1 · minor 0 — 요청 값 id 가 SQL 문자열에 그대로 붙는다 · critical src/user/find.js:10 · major src/order/key.js:7 · 반박됨 src/order/cache.js:3(src/order/cache.js:9 가 만료된 값을 먼저 지운다)
   ```
 
 - **pass 여도 minor 는 버리지 않는다.** note `Summary` 에 위치가 남아 `git notes --ref=<NOTES> show <sha>` 로 다시 찾는다.
 - **fail 도 「리뷰한 커밋」이다.** 기록이 남으면 다음 목록에서 빠진다.
   - 그래서 fail 은 반드시 결과 요약의 「주의 필요」에 보인다.
   - 고칠지는 사용자가 정한다.
-- `note` 가 종료 2 면 그 커밋은 결과 표에 「기록 실패」로 남긴다. 다음 커밋으로 간다.
+- `pass` 인데 요약 집계의 critical·major 가 1건 이상이면 `note` 가 쓰지 않고 종료 2 다. verdict 와 집계 가운데 틀린 쪽을 합친 목록으로 바로잡는다. 그 뒤 한 번 다시 부른다.
+- 그 밖에 `note` 가 종료 2 면 그 커밋은 결과 표에 「기록 실패」로 남긴다. 다음 커밋으로 간다.
 
 ## 결과 요약 — 두 층
 
@@ -296,7 +310,8 @@ node "<RP>" note <sha> fail --summary "<요약>"; echo "[exit=$?]"
 ## 한눈 요약
 판정: <통과 | 고칠 것 있음 | 확인 필요>
 🔴 critical <C> · 🟠 major <M> · 🟡 minor <m>   (검증 통과 <p>/<q>)
-범위: 커밋 <n>건 (<range>[ — <rangeNote>])
+범위: 커밋 <n>건 (<range>[ — <rangeNote>])[ · 임계 미만이라 거름 <N>건]
+[fail 기록이 남아 있다 <N>건: <sha>, … — 뒤 커밋에서 고쳤는지는 확인하지 않았다]
 [원격 기록 받기 실패: <사유> — 다른 PC 가 리뷰한 커밋이 목록에 다시 나올 수 있다]
 다음 액션
 - 머지 전 반드시: <…>
@@ -311,6 +326,7 @@ node "<RP>" note <sha> fail --summary "<요약>"; echo "[exit=$?]"
 - 검증 통과 `<p>/<q>` 는 Step 5 「검증」의 반박자 결과다. `<q>` 는 붙인 반박자 수다. `<p>` 는 그 가운데 `맞음` 수다(심각도 조정 포함). 반박자를 부르지 않았으면 괄호를 「(검증 건너뜀)」으로 적는다.
   - 반박 생략이 모든 커밋을 합쳐 1건 이상이면 괄호 안 끝에 ` · 반박 생략 <s>` 를 붙인다. 예: `(검증 통과 4/5 · 반박 생략 2)`
 - 범위의 `<n>` 은 Step 3 의 대상 커밋 수다(pass · fail · 기록 실패 · 건너뜀의 합). `rangeNote` 가 있으면 ` — ` 뒤에 적는다.
+- 「fail 기록이 남아 있다」 줄은 Step 3 의 `failed` 가 1건 이상일 때만 둔다. 이번 실행의 fail 은 넣지 않는다. 판정은 바꾸지 않는다.
 - 「원격 기록 받기 실패」 줄은 Step 2 의 받기가 실패했을 때만 둔다.
   - `couldn't find remote ref` 는 실패로 세지 않는다. 처음 쓰는 레포라 받을 기록이 없다.
   - 판정은 바꾸지 않는다.
@@ -568,10 +584,4 @@ git config --add remote.<REMOTE>.fetch "+<NOTES>:<TRACKING>"
 
 ## 규칙
 
-- 코드·테스트·커밋을 고치지 않는다. fail 은 보고만 한다.
-- 리뷰 기록 올리기는 사용자 확인 뒤에만 한다. 강제로 올리지 않는다.
-- 스크립트 출력도 빌드·테스트 출력처럼 파이프로 넘기지 않는다. 종료코드로 판정한다.
-- 리뷰어에게 커밋 메시지를 넘기지 않는다. 반박자에게는 sha 와 지적 줄만 넘긴다.
-- 갈래 하나라도 결과가 없으면 그 커밋은 기록하지 않는다. 부분 결과로 pass 를 남기지 않는다.
-- 반박자 결과가 없으면 그 지적은 원래 값으로 둔다. 기록 실패로 만들지 않는다.
-- `review.refuterCap` 이 있으면 커밋당 반박자를 그 수까지만 붙인다. 넘은 지적은 원래 값으로 판정에 센다. 없거나 `null` 이면 상한이 없다.
+- 스크립트 출력도 빌드·테스트 출력처럼 파이프로 넘기지 않는다. 종료코드로 판정한다. `lanes` · `note` 도 같다.

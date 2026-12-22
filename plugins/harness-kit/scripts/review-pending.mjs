@@ -5,9 +5,11 @@
  * 사용: node review-pending.mjs <명령> [인자…]      (지금 디렉토리가 든 git 레포를 대상으로 한다)
  *   config                            리뷰 설정을 풀어 JSON 으로 낸다. 종료 0 = 칸 모두 있음 · 1 = 키 없는 칸 있음(missing) · 2 = config 를 읽지 못함
  *   unreviewed [범위…] [--json]       범위 안의 병합 아닌 커밋 가운데 리뷰 기록(note)이 없는 것. 종료 0 = 대상 없음 · 1 = 대상 있음 · 2 = 오류
+ *                                     임계 미만이라 거른 건수(belowThreshold)와 최신 기록이 fail 인 커밋(failed)도 함께 낸다. 종료코드에는 넣지 않는다
  *                                     범위를 주지 않으면 `HEAD --not <remote>/<integrationBranch>` → 그 ref 가 없으면 `@{upstream}..HEAD`
  *   note <sha> pass|fail [--by <누가>] [--summary <한 줄>]
  *                                     그 커밋의 리뷰 기록을 notes ref 에 쓴다(있으면 바꾼다). 종료 0 = 씀 또는 꺼짐(review null) · 2 = 오류
+ *                                     pass 인데 요약 맨 앞 집계의 critical·major 가 1건 이상이면 쓰지 않는다(종료 2)
  *   lanes <sha> [--json]              그 커밋 diff 로 리뷰 갈래를 고른다. A(정확성)는 늘 켠다. B(보안)·C(성능)는 켠 이유와 함께 낸다
  *   lanes --worktree [-- <경로…>] [--json]
  *                                     커밋 전 diff(git diff HEAD -- <경로…>, 미추적 파일 포함)로 고른다 — save 「diff 리뷰 게이트」용
@@ -17,6 +19,7 @@
  *   review.notesRef · review.integrationBranch · review.remote · review.batchAsk · git.reviewThreshold
  * - 키가 없으면 지어내지 않는다 — config 는 missing 에 적고, unreviewed·note 는 필요한 칸이 없으면 종료 2.
  *   예외: git.reviewThreshold 는 키가 없어도 돈다(전부 대상 · grade unknown). null 이면 전부 대상 · grade all.
+ *   값은 { files, lines } 둘 다 0 이상의 유한한 수만 받는다. 그 밖의 값이면 config 를 읽지 못한 것으로 본다(종료 2).
  * - review 가 null 이거나 review.notesRef 가 null 이면 사후리뷰가 꺼진 것이다 — unreviewed 는 0건, note 는 쓰지 않는다.
  * - review.remote 가 null 이면 원격이 없는 레포다 — 통합 브랜치는 로컬 브랜치로 본다. fetch·push 는 커맨드가 건너뛴다.
  * - review.refuterCap 은 선택 칸이다 — 키가 없거나 null 이면 refuterCap = null(반박자 상한 없음)이고 missing 에 넣지 않는다.
@@ -24,10 +27,11 @@
  *
  * 이 스크립트는 notes ref 말고는 git 에 쓰지 않는다 — 코드·커밋·워킹트리를 바꾸지 않고, fetch·push 도 하지 않는다.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { inspect } from 'node:util';
 
 export const CONFIG = 'harness.config.mjs';
 export const REVIEW_KEYS = ['notesRef', 'integrationBranch', 'remote', 'batchAsk'];
@@ -80,6 +84,10 @@ export async function resolveConfig(root) {
   };
   const review = Object.fromEntries(REVIEW_KEYS.map((k) => [k, get(['review', k])]));
   const threshold = get(['git', 'reviewThreshold']);
+  // 모양이 틀리면 어느 커밋도 임계를 넘지 못해 대상이 조용히 비므로 여기서 멈춘다
+  if (threshold != null && !['files', 'lines'].every((k) => Number.isFinite(threshold[k]) && threshold[k] >= 0)) {
+    throw new Error(`project.git.reviewThreshold 는 { files, lines } 둘 다 0 이상의 유한한 수이거나 null 이다(지금 값 ${inspect(threshold, { breakLength: Infinity })}) — 칸을 고친다`);
+  }
   // 선택 칸 — 키가 없어도 missing 에 넣지 않는다(없음·null = 상한 없음, 지금 동작)
   let cap = pick(sp, ['review', 'refuterCap']);
   from['review.refuterCap'] = 'self';
@@ -173,23 +181,59 @@ export function parseNote(text) {
   return out;
 }
 
-/** 범위 안의 병합 아닌 커밋 가운데 리뷰 기록이 없고 임계를 넘는(임계가 없으면 전부) 것. */
+/**
+ * 요약 맨 앞 집계(`critical 0 · major 1 · minor 2 — …`)에서 1건 이상인 critical·major. 없으면 null. 순수.
+ * 맨 앞에 이어진 집계만 본다 — 뒤 문장이나 반박된 지적에 적힌 등급은 이 커밋의 집계가 아니다.
+ */
+export function blockingCount(summary) {
+  const head = /^\s*(?:summary:\s*)?(?:(?:critical|major|minor)\s*\d+\s*건?\s*(?:[·,]\s*|(?=—|$)))+/i.exec(summary || '');
+  const hit = head && /(critical|major)\s*0*([1-9]\d*)/i.exec(head[0]);
+  return hit ? { severity: hit[1].toLowerCase(), count: Number(hit[2]) } : null;
+}
+
+/** 범위 안 커밋의 최신 리뷰 기록 — sha → parseNote 결과. 로컬과 받아 둔 기록이 다르면 Reviewed-At 이 늦은 쪽, 가릴 수 없으면 로컬. */
+function latestNotes(root, refs, revArgs) {
+  const out = new Map();
+  const at = (n) => Date.parse(n.reviewedAt) || 0;
+  for (const ref of [refs.notes, refs.tracking].filter(Boolean)) {
+    if (tryGit(root, ['rev-parse', '--verify', '--quiet', ref]) === null) continue;
+    for (const rec of git(root, ['log', '--no-merges', `--notes=${ref}`, '--format=%H%x1f%N%x1e', ...revArgs]).split('\x1e')) {
+      const [sha, body] = rec.replace(/^\s+/, '').split('\x1f');
+      if (!sha || !body) continue;
+      const note = parseNote(body);
+      if (!out.has(sha) || at(note) > at(out.get(sha))) out.set(sha, note);
+    }
+  }
+  return out;
+}
+
+/**
+ * 범위 안의 병합 아닌 커밋을 가른다.
+ * @returns {{ commits: object[], failed: {sha,subject}[], belowThreshold: number }}
+ *   commits = 리뷰 기록이 없고 임계를 넘는(임계가 없으면 전부) 것 · failed = 최신 기록이 fail 인 것 · belowThreshold = 기록이 없지만 임계를 넘지 않아 거른 수
+ */
 export function findUnreviewed(root, cfg, revArgs) {
   const log = git(root, ['-c', 'core.quotePath=false', 'log', '--no-merges', '--format=%H%x1f%s%x1e', ...revArgs]);
   const noted = notedCommits(root, cfg.refs);
+  const notes = latestNotes(root, cfg.refs, revArgs);
   const t = cfg.thresholdState === 'value' ? cfg.threshold : null;
-  const out = [];
+  const commits = [], failed = [];
+  let belowThreshold = 0;
   for (const rec of log.split('\x1e')) {
     const [sha, subject] = rec.replace(/^\s+/, '').split('\x1f');
-    if (!sha || noted.has(sha)) continue;
+    if (!sha) continue;
+    if (noted.has(sha)) {
+      if (/^fail$/i.test(notes.get(sha)?.review || '')) failed.push({ sha, subject: subject || '' });
+      continue;
+    }
     const size = countNumstat(git(root, ['-c', 'core.quotePath=false', 'show', '--numstat', '--format=', '--no-color', sha]));
     if (t) {
       const rules = overThreshold(size, t);
-      if (!rules.length) continue;
-      out.push({ sha, subject: subject || '', grade: 'over', rules, ...size });
-    } else out.push({ sha, subject: subject || '', grade: cfg.thresholdState === 'null' ? 'all' : 'unknown', rules: [], ...size });
+      if (!rules.length) { belowThreshold++; continue; }
+      commits.push({ sha, subject: subject || '', grade: 'over', rules, ...size });
+    } else commits.push({ sha, subject: subject || '', grade: cfg.thresholdState === 'null' ? 'all' : 'unknown', rules: [], ...size });
   }
-  return out;
+  return { commits, failed, belowThreshold };
 }
 
 // ── 리뷰 갈래 고르기(lanes) ───────────────────────────────────────────────────
@@ -264,7 +308,7 @@ export const LANE_RULES = {
 const unquote = (p) => (p.startsWith('"') && p.endsWith('"') ? p.slice(1, -1).replace(/\\(.)/g, '$1') : p);
 const stripSide = (p) => { const s = unquote(p.replace(/\t.*$/, '')); return s === '/dev/null' ? null : s.replace(/^[ab]\//, ''); };
 
-/** unified diff → [{ path, added:[{line,text,hunk}], removed:[…] }]. 순수. */
+/** unified diff → [{ path, oldPath?, added:[{line,text,hunk}], removed:[…] }]. oldPath 는 이름 바뀐 파일의 옛 경로다. 순수. */
 export function parseDiff(text) {
   const files = [];
   let cur = null, inHunk = false, hunk = 0, oldLn = 0, newLn = 0;
@@ -279,7 +323,8 @@ export function parseDiff(text) {
     const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(l);
     if (h) { inHunk = true; hunk++; oldLn = Number(h[1]); newLn = Number(h[2]); continue; }
     if (!inHunk) {
-      if (l.startsWith('+++ ')) { const p = stripSide(l.slice(4)); if (p) cur.path = p; }
+      if (l.startsWith('rename from ')) cur.oldPath = unquote(l.slice(12));
+      else if (l.startsWith('+++ ')) { const p = stripSide(l.slice(4)); if (p) cur.path = p; }
       else if (l.startsWith('--- ')) { const p = stripSide(l.slice(4)); if (p && !cur.path) cur.path = p; }
       continue;
     }
@@ -348,14 +393,20 @@ export function pickLanes(diffText) {
   const reasons = { B: [], C: [] }, skipped = [];
   const seen = new Set();
   const push = (lane, r) => { const k = `${lane}|${r.file}|${r.line}|${r.pattern}`; if (!seen.has(k)) { seen.add(k); reasons[lane].push(r); } };
+  const skip = (p) => LANE_SKIP.test(p) && !LANE_RULES.B.pathFile.test(p);
+  /** 경로가 그 갈래에 걸리는 낱말(또는 'file'). 없으면 null */
+  const pathHit = (lane, p) => pathWords(p).find((x) => LANE_RULES[lane].pathWords.includes(x)) || (LANE_RULES[lane].pathFile.test(p) ? 'file' : null);
   for (const f of parseDiff(diffText)) {
-    if (LANE_SKIP.test(f.path) && !LANE_RULES.B.pathFile.test(f.path)) { skipped.push(f.path); continue; }
-    const words = pathWords(f.path);
+    const skipNew = skip(f.path);
+    for (const lane of ['B', 'C']) {
+      const w = skipNew ? null : pathHit(lane, f.path);
+      const old = !w && f.oldPath && !skip(f.oldPath) ? pathHit(lane, f.oldPath) : null;
+      if (w) push(lane, { file: f.path, line: null, kind: 'path', pattern: `path:${w}`, text: '' });
+      else if (old) push(lane, { file: f.path, line: null, kind: 'path', pattern: `old-path:${old}`, text: f.oldPath });
+    }
+    if (skipNew) { skipped.push(f.path); continue; }
     for (const lane of ['B', 'C']) {
       const R = LANE_RULES[lane];
-      const w = words.find((x) => R.pathWords.includes(x));
-      if (w) push(lane, { file: f.path, line: null, kind: 'path', pattern: `path:${w}`, text: '' });
-      else if (R.pathFile.test(f.path)) push(lane, { file: f.path, line: null, kind: 'path', pattern: 'path:file', text: '' });
       for (const [kind, list, rules] of [['added', f.added, R.added], ['removed', f.removed, R.removed]]) {
         for (const a of list) {
           for (const [id, hit] of Object.entries(rules)) {
@@ -415,7 +466,7 @@ async function cmdUnreviewed(root, args) {
   const cfg = await resolveConfig(root);
   if (cfg.disabled) {
     err('project.review(.notesRef) 가 null — 사후리뷰가 꺼져 있다. 대상 0건');
-    if (json) console.log(JSON.stringify({ disabled: true, range: null, commits: [] }));
+    if (json) console.log(JSON.stringify({ disabled: true, range: null, commits: [], failed: [], belowThreshold: 0 }));
     return 0;
   }
   needKeys(cfg, revs.length ? ['notesRef', 'remote'] : ['notesRef', 'remote', 'integrationBranch']);
@@ -434,14 +485,17 @@ async function cmdUnreviewed(root, args) {
     range = pickd.args; rangeNote = pickd.note;
     if (rangeNote) err(rangeNote);
   }
-  let commits;
-  try { commits = findUnreviewed(root, cfg, range); } catch (e) { err(`범위를 읽지 못했다(${range.join(' ')}) — ${String(e.stderr || e.message).trim().split('\n')[0]}`); return 2; }
-  const out = { range: range.join(' '), rangeNote, threshold: cfg.thresholdState === 'value' ? cfg.threshold : cfg.thresholdState, refs: cfg.refs, commits };
+  let found;
+  try { found = findUnreviewed(root, cfg, range); } catch (e) { err(`범위를 읽지 못했다(${range.join(' ')}) — ${String(e.stderr || e.message).trim().split('\n')[0]}`); return 2; }
+  const { commits, failed, belowThreshold } = found;
+  const out = { range: range.join(' '), rangeNote, threshold: cfg.thresholdState === 'value' ? cfg.threshold : cfg.thresholdState, refs: cfg.refs, commits, failed, belowThreshold };
   if (json) console.log(JSON.stringify(out, null, 2));
   else {
     console.log(`범위: ${out.range}${rangeNote ? ` (${rangeNote})` : ''}`);
     console.log(`대상 ${commits.length}건`);
     for (const c of commits) console.log(`  ${c.sha.slice(0, 9)} ${c.grade}${c.rules.length ? ` (${c.rules.join(' · ')})` : ''} ${c.subject}`);
+    if (belowThreshold) console.log(`임계 미만이라 거름 ${belowThreshold}건`);
+    if (failed.length) console.log(`fail 기록이 남아 있다 ${failed.length}건: ${failed.map((c) => c.sha.slice(0, 9)).join(' · ')}`);
   }
   return commits.length ? 1 : 0;
 }
@@ -455,7 +509,10 @@ async function cmdNote(root, args) {
   needKeys(cfg, ['notesRef']);
   const sha = (tryGit(root, ['rev-parse', '--verify', '--quiet', `${shaArg}^{commit}`]) || '').trim();
   if (!sha) { err(`커밋이 아니다: ${shaArg}`); return 2; }
-  const body = formatNote({ verdict, reviewedAt: new Date().toISOString(), reviewer: opt('--by') || 'review-pending', summary: opt('--summary') });
+  const summary = opt('--summary');
+  const block = verdict === 'pass' && blockingCount(summary);
+  if (block) { err(`pass 인데 요약에 ${block.severity} ${block.count}건이 있다 — 기록하지 않았다. critical·major 가 1건 이상이면 fail 이다`); return 2; }
+  const body = formatNote({ verdict, reviewedAt: new Date().toISOString(), reviewer: opt('--by') || 'review-pending', summary });
   try { git(root, ['notes', `--ref=${cfg.refs.notes}`, 'add', '-f', '-F', '-', sha], { input: body }); } catch (e) { err(`기록하지 못했다 — ${String(e.stderr || e.message).trim().split('\n')[0]}`); return 2; }
   console.log(`기록: ${cfg.refs.notes} ${sha.slice(0, 9)} ${verdict}`);
   return 0;
@@ -498,4 +555,6 @@ async function main() {
   try { return await table[cmd](); } catch (e) { err(String(e.message || e).split('\n')[0]); return 2; }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().then((c) => { process.exitCode = c; });
+// 직접 실행인가 — import.meta.url 은 링크를 푼 경로라 양쪽을 실경로로 맞춰 비교한다. 풀지 못하면(없는 파일 등) 적힌 경로로 본다
+const real = (p) => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) main().then((c) => { process.exitCode = c; });

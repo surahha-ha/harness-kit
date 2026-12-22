@@ -1,11 +1,11 @@
 // review-pending.mjs 시험 — 임시 git 레포에 커밋·브랜치·notes 를 만들고 config · unreviewed · note 를 돌린다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, symlinkSync, unlinkSync, renameSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { pickDefaultRange, countNumstat, overThreshold, formatNote, parseNote, pickLanes, parseDiff } from '../plugins/harness-kit/scripts/review-pending.mjs';
 
 // 이 PC 의 git 전역·시스템 설정이 판정에 섞이지 않게 비운다 — 스크립트를 띄우는 자식에도 물려준다
@@ -304,6 +304,123 @@ test('refuterCap — 짝 레포는 자기 config 에 키가 없으면 pairOwner 
   assert.equal(cfg.from['review.refuterCap'], 'pairOwner');
 });
 
+// ── git.reviewThreshold — 모양 검사 ───────────────────────────────────────────
+
+test('임계 — { files, lines } 둘 다 0 이상의 유한한 수가 아니면 종료 2 와 칸 이름·지금 값', () => {
+  const t = repo();
+  const bads = ['{ files: "3", lines: "100" }', '{}', '{ file: 3, line: 100 }', '{ files: 3 }', '{ lines: 100 }', '{ files: -1, lines: 100 }', '{ files: 3, lines: Infinity }', '{ files: NaN, lines: 100 }', '[3, 100]', '100', '"100"', 'false'];
+  for (const bad of bads) {
+    writeFileSync(path.join(t.root, 'harness.config.mjs'), cfgText({ threshold: 'BAD' }).replace('"BAD"', bad));
+    for (const args of [['config'], ['unreviewed', 'HEAD', '--json']]) {
+      const r = t.run(...args);
+      assert.equal(r.code, 2, `${args[0]} 값 ${bad} — ${r.out}`);
+      assert.match(r.err, /project\.git\.reviewThreshold 는 .*지금 값 /);
+      assert.equal(r.out, '', '틀린 임계로 거른 목록을 내지 않는다');
+    }
+  }
+  writeFileSync(path.join(t.root, 'harness.config.mjs'), cfgText({ threshold: 'BAD' }).replace('"BAD"', '{ files: 3, lines: Infinity }'));
+  assert.match(t.run('config').err, /지금 값 \{ files: 3, lines: Infinity \}/, 'JSON 에 없는 값도 그대로 보인다');
+});
+
+test('임계 — 0 은 받는다(한 줄이라도 바뀌면 대상)', () => {
+  const t = repo(cfgText({ threshold: { files: 0, lines: 0 } }));
+  const r = t.json('unreviewed', 'HEAD');
+  assert.equal(r.code, 1, r.err);
+  assert.equal(r.j.commits.length, 1);
+});
+
+// ── unreviewed — fail 기록 · 임계 미만 건수 ───────────────────────────────────
+
+test('unreviewed — 범위 안의 fail 기록과 임계 미만 건수를 대상이 0건이어도 낸다', () => {
+  const t = repo(cfgText({ threshold: { files: 1, lines: 5 } }));
+  t.git('update-ref', 'refs/remotes/origin/main', 'main');
+  assert.equal(t.run('note', 'main', 'fail').code, 0, '범위 밖 fail 은 세지 않는다');
+  t.git('checkout', '-qb', 'feat');
+  const bad = t.commit('bad', { 'a.txt': 10 });
+  const good = t.commit('good', { 'b.txt': 10 });
+  t.commit('small', { 's.txt': 2 });
+  const todo = t.commit('todo', { 'c.txt': 10 });
+  t.run('note', bad, 'fail');
+  t.run('note', good, 'pass');
+  const r = t.json('unreviewed');
+  assert.equal(r.code, 1, r.err);
+  assert.deepEqual(r.j.commits.map((c) => c.sha), [todo]);
+  assert.deepEqual(r.j.failed, [{ sha: bad, subject: 'bad' }]);
+  assert.equal(r.j.belowThreshold, 1);
+  t.run('note', todo, 'pass');
+  const none = t.json('unreviewed');
+  assert.equal(none.code, 0, 'fail 기록은 대상이 아니다 — 종료코드의 뜻은 그대로다');
+  assert.deepEqual(none.j.failed.map((c) => c.sha), [bad]);
+  const text = t.run('unreviewed');
+  assert.equal(text.code, 0);
+  assert.equal(text.out, `범위: HEAD --not origin/main\n대상 0건\n임계 미만이라 거름 1건\nfail 기록이 남아 있다 1건: ${bad.slice(0, 9)}\n`);
+});
+
+test('unreviewed — fail 이 pass 로 바뀌면 세지 않는다. 로컬과 받아 둔 기록이 다르면 최신 것을 본다', () => {
+  const t = repo();
+  const TRACK = '--ref=refs/notes/harness-review-origin';
+  const body = (v, at) => `Review: ${v}\n${at ? `Reviewed-At: ${at}\n` : ''}Reviewer: x`;
+  t.git('checkout', '-qb', 'feat');
+  const names = ['redone', 'remoteNewerPass', 'remoteOlderPass', 'remoteOnlyFail', 'remoteNewerFail', 'noTime'];
+  const c = Object.fromEntries(names.map((n) => [n, t.commit(n, { [`${n}.txt`]: 1 })]));
+  const local = (sha, v, at) => t.git('notes', '--ref=harness-review', 'add', '-f', '-m', body(v, at), sha);
+  const remote = (sha, v, at) => t.git('notes', TRACK, 'add', '-f', '-m', body(v, at), sha);
+  t.run('note', c.redone, 'fail'); t.run('note', c.redone, 'pass');
+  local(c.remoteNewerPass, 'fail', '2026-01-01T00:00:00.000Z'); remote(c.remoteNewerPass, 'pass', '2026-01-02T00:00:00.000Z');
+  local(c.remoteOlderPass, 'fail', '2026-01-02T00:00:00.000Z'); remote(c.remoteOlderPass, 'pass', '2026-01-01T00:00:00.000Z');
+  remote(c.remoteOnlyFail, 'fail', '2026-01-01T00:00:00.000Z');
+  local(c.remoteNewerFail, 'pass', '2026-01-01T00:00:00.000Z'); remote(c.remoteNewerFail, 'fail', '2026-01-02T00:00:00.000Z');
+  local(c.noTime, 'pass', null); remote(c.noTime, 'fail', null);
+  const r = t.json('unreviewed', 'main..HEAD');
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.j.failed.map((x) => x.subject), ['remoteNewerFail', 'remoteOnlyFail', 'remoteOlderPass'], '시각이 없으면 이 PC 의 기록을 본다');
+});
+
+// ── note — pass 와 요약이 어긋남 ──────────────────────────────────────────────
+
+test('note — pass 인데 요약의 critical·major 수가 1 이상이면 종료 2 이고 쓰지 않는다', () => {
+  const t = repo();
+  const show = () => spawnSync('git', ['-C', t.root, 'notes', '--ref=harness-review', 'show', 'HEAD'], { encoding: 'utf8' });
+  for (const s of ['critical 1 · major 0 · minor 0 — x', 'critical 0 · major 2 · minor 1 — x', 'critical 0 · major 1 · minor 0', 'major 1 · minor 0 — x', 'summary: critical 1 · major 0 · minor 0 — x']) {
+    const r = t.run('note', 'HEAD', 'pass', '--summary', s);
+    assert.equal(r.code, 2, s);
+    assert.match(r.err, /pass 인데 요약에 (critical|major) [12]건이 있다/);
+    assert.equal(show().status, 1, '기록이 생기지 않았다');
+    assert.equal(t.run('note', 'HEAD', 'fail', '--summary', s).code, 0, 'fail 이면 쓴다');
+    t.git('notes', '--ref=harness-review', 'remove', 'HEAD');
+  }
+});
+
+test('note — 반박돼 빠지거나 내려간 지적의 표기는 pass 를 막지 않는다', () => {
+  const t = repo();
+  for (const s of [
+    '발견 없음',
+    '발견 없음 · 반박됨 src/a.js:3(major 1건이었으나 a.js:9 가 먼저 막는다)',
+    'critical 0 · major 0 · minor 2 — 원래 major 1 이던 것을 내렸다 · minor src/a.js:12, src/b.js:3',
+    'critical 0 · major 0 · minor 0 · 반박됨 src/major/3.js:3(critical 1 근거 없음)',
+    'critical 0 · major 0 · minor 1 — 재시도 간격이 10초다 · minor src/c.js:1',
+  ]) assert.equal(t.run('note', 'HEAD', 'pass', '--summary', s).code, 0, s);
+});
+
+// ── 직접 실행 판정 ────────────────────────────────────────────────────────────
+
+test('직접 실행 — 정션·심볼릭 링크 경로로 불러도 CLI 가 돈다', () => {
+  const t = repo();
+  const link = path.join(mkdtempSync(path.join(os.tmpdir(), 'hk-link-')), 'scripts');
+  symlinkSync(path.dirname(SCRIPT), link, 'junction');
+  const r = spawnSync(process.execPath, [path.join(link, 'review-pending.mjs'), 'config'], { cwd: t.root, encoding: 'utf8' });
+  unlinkSync(link);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout).review, REVIEW, '조용히 끝나지 않고 결과를 낸다');
+});
+
+test('직접 실행 — import 할 때는 돌지 않고, argv[1] 이 없는 파일이어도 던지지 않는다', () => {
+  const r = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(pathToFileURL(SCRIPT).href)}).then((m) => console.log(typeof m.pickLanes))`, 'no-such-file.mjs'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'function\n');
+  assert.equal(r.stderr, '');
+});
+
 // ── lanes — 리뷰 갈래 고르기 ─────────────────────────────────────────────────
 
 /** 파일 하나의 -U0 diff 글. added·removed 는 줄 배열. */
@@ -438,6 +555,41 @@ test('lanes 순수 — parseDiff 는 지운 줄의 "-- " 내용을 머리줄로 
   assert.equal(f.path, 'q.sql');
   assert.deepEqual(f.removed, [{ line: 3, text: '-- old comment', hunk: 1 }, { line: 4, text: 'select 1', hunk: 1 }]);
   assert.deepEqual(f.added, [{ line: 3, text: 'select 2', hunk: 1 }]);
+});
+
+/** 이름만 바꾼 파일의 diff 글 */
+const renameDiff = (from, to) => `diff --git a/${from} b/${to}\nsimilarity index 100%\nrename from ${from}\nrename to ${to}\n`;
+
+test('lanes 순수 — 이름 바뀐 파일은 옛 경로로도 갈래를 고른다', () => {
+  const moved = pickLanes(renameDiff('src/auth/guard.js', 'src/util/guard.js'));
+  assert.deepEqual(moved.lanes, ['A', 'B']);
+  assert.deepEqual(moved.reasons.B, [{ file: 'src/util/guard.js', line: null, kind: 'path', pattern: 'old-path:auth', text: 'src/auth/guard.js' }]);
+  const edited = pickLanes(renameDiff('src/auth/guard.js', 'src/util/guard.js') + '--- a/src/auth/guard.js\n+++ b/src/util/guard.js\n@@ -1,1 +1,1 @@\n-const a = 1;\n+const a = 2;\n');
+  assert.deepEqual(edited.lanes, ['A', 'B'], '옮기며 고쳐도 같다');
+  const hidden = pickLanes(renameDiff('src/auth/guard.js', 'tests/fixtures/guard.js'));
+  assert.deepEqual(hidden.lanes, ['A', 'B'], '보지 않는 폴더로 옮겨도 옛 경로는 본다');
+  assert.deepEqual(hidden.skipped, ['tests/fixtures/guard.js']);
+  assert.deepEqual(reasonOf(pickLanes(renameDiff('src/auth/a.js', 'src/auth/b.js')), 'B'), ['src/auth/b.js path path:auth'], '새 경로가 이미 켰으면 이유를 두 번 내지 않는다');
+  assert.deepEqual(pickLanes(renameDiff('docs/auth.md', 'docs/archive/auth.md')).lanes, ['A'], '문서였던 옛 경로는 보지 않는다');
+  assert.deepEqual(pickLanes(renameDiff('src/a.js', 'src/b.js')).lanes, ['A']);
+  const inHunk = pickLanes(udiff('src/x.js', ['rename from src/auth/guard.js']) + udiff('src/y.js', [], ['rename from src/auth/guard.js']));
+  assert.deepEqual(inHunk.lanes, ['A'], '본문 줄의 글자는 머리줄로 읽지 않는다');
+});
+
+test('lanes 명령 — git 이 낸 이름 바꿈 diff 도 옛 경로로 B 를 켜고, 줄 수 집계는 그대로다', () => {
+  const t = repo();
+  mkdirSync(path.join(t.root, 'src', 'auth'), { recursive: true });
+  mkdirSync(path.join(t.root, 'src', 'util'), { recursive: true });
+  t.commit('add', { 'src/auth/guard.js': 20 });
+  renameSync(path.join(t.root, 'src/auth/guard.js'), path.join(t.root, 'src/util/guard.js'));
+  t.git('add', '-A');
+  t.git('commit', '-qm', 'move');
+  const r = t.json('lanes', 'HEAD');
+  assert.equal(r.code, 0, r.err);
+  assert.deepEqual(r.j.reasons.B.map((x) => [x.file, x.pattern, x.text]), [['src/util/guard.js', 'old-path:auth', 'src/auth/guard.js']]);
+  assert.match(t.run('lanes', 'HEAD').out, /^B: src\/util\/guard\.js — 경로 old-path:auth · src\/auth\/guard\.js$/m);
+  const u = t.json('unreviewed', 'HEAD^..HEAD');
+  assert.deepEqual(u.j.commits.map((c) => [c.files, c.lines]), [[1, 0]]);
 });
 
 test('lanes 명령 — 커밋 sha · 커밋 전 diff(미추적 파일 포함) · 잘못된 인자', () => {
