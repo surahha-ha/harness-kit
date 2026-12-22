@@ -582,5 +582,7 @@ function main(argv) {
   return 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) process.exitCode = main(process.argv.slice(2));
+// 직접 실행인가 — import.meta.url 은 링크를 푼 경로라 양쪽을 실경로로 맞춰 비교한다. 풀지 못하면(없는 파일 등) 적힌 경로로 본다
+const real = (p) => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
+if (process.argv[1] && real(process.argv[1]) === real(SELF)) process.exitCode = main(process.argv.slice(2));
 export { main };

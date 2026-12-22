@@ -74,7 +74,8 @@
 **`/harness-kit:review-pending`** — "리뷰 안 된 커밋 리뷰해줘"
 
 - 대상: 범위 안의 병합 아닌 커밋 가운데 리뷰 기록이 없는 것. 기본 범위는 통합 브랜치(`review.integrationBranch`)에 아직 없는 커밋이다.
-- `git.reviewThreshold` 가 있으면 그 임계를 넘은 커밋만 고른다. save 의 diff 리뷰 게이트와 같은 판정이다. `null` 이면 모두 고른다.
+- `git.reviewThreshold` 가 있으면 그 임계를 넘은 커밋만 고른다. save 의 diff 리뷰 게이트와 같은 판정이다. `null` 이면 모두 고른다. 임계 미만이라 거른 건수도 함께 낸다.
+- 범위 안에 fail 기록이 남은 커밋이 있으면 대상이 0건이어도 건수와 sha 를 낸다.
 - 커밋마다 diff 만 보고 리뷰한다. 커밋 메시지는 넘기지 않는다.
   - 갈래 A 정확성(`change-verifier` 「커밋 리뷰 모드」)은 늘 돈다. 갈래 A 는 상시 점검 넷(형제 패턴 누락 · 주석·문서 동행 · 로그에 객체 통째 출력 · 종료코드 가림)도 조건에 맞으면 본다. save 의 diff 리뷰 게이트도 같다.
   - 갈래 B 보안(`security-reviewer`)·C 성능(`performance-reviewer`)은 `review-pending.mjs lanes` 가 바뀐 경로·추가 줄의 패턴으로 켤 때만 돈다. 켠 이유를 함께 낸다.
@@ -82,11 +83,11 @@
 - 발견마다 심각도(critical · major · minor)를 단다. 작아 보여도 번지는 minor 는 major 로 올린다. 발생 조건이 좁으면 한 단계 낮춘다. critical·major 가 있으면 fail, minor 만이면 pass 다.
 - critical·major 지적은 반박자(`review-refuter`)가 지적마다 하나씩 다시 본다. 반박자는 sha 와 지적 줄만 받는다. 틀림은 빼고, 심각도 조정은 반영하고, 불확실은 「확인 필요」로 둔다. 판정은 검증 뒤 값으로 한다. save 의 리뷰 게이트도 같다.
   - `review.refuterCap` 이 있으면 커밋당 반박자를 그 수까지만 붙인다. 넘은 지적은 반박 없이 원래 값으로 판정에 세고, 「반박 생략 N건」으로 보인다.
-- 결과(pass·fail)는 `refs/notes/<review.notesRef>` 에 남긴다. minor 위치도 `Summary` 에 남긴다. 코드는 고치지 않는다. 원격에 올리기는 묻고 나서, 강제 없이 한다.
+- 결과(pass·fail)는 `refs/notes/<review.notesRef>` 에 남긴다. 지적 위치와 반박된 지적의 근거도 `Summary` 에 남긴다. 코드는 고치지 않는다. 원격에 올리기는 묻고 나서, 강제 없이 한다.
 - 보고는 두 층이다. 요약층을 먼저, 상세층을 아래에 낸다.
   - 요약층 맨 위는 「한눈 요약」(판정 · 심각도 집계와 검증 통과 수 · 범위 · 다음 액션)이다. 원격 기록 받기가 실패하면 범위 아래에 그 줄을 더한다. 그 아래에 돈 갈래 · 검증 · 주의 필요를 둔다.
   - 상세층은 커밋별 walkthrough 와 발견 전부다. 지적마다 `TL;DR:` 한 문장과 `→ Fix:` 조치를 단다. 리뷰어가 조치를 내지 않았으면 `미정` 이다.
-- save 가 리뷰를 critical·major 없이 통과시킨 커밋에는 save 가 pass 기록을 남긴다. 그래서 그 커밋은 목록에 다시 나오지 않는다.
+- save 가 리뷰를 critical·major 없이 통과시킨 커밋에는 save 가 pass 기록을 남긴다. 그래서 그 커밋은 목록에 다시 나오지 않는다. 리뷰한 diff 와 커밋한 diff 가 다르면 남기지 않는다.
 - **라이트 범위에서 돈다.** 하네스의 관찰 훅·계측 로그를 읽지 않는다. 읽는 것은 git 과 config 뿐이다.
 - 보조 스크립트: `plugins/harness-kit/scripts/review-pending.mjs`(`config` · `unreviewed` · `note` · `lanes`)
 - 리뷰 기록 ref 와 fetch refspec 은 사용자 데이터다. `harness-uninstall` 은 지우지 않고 지우는 명령만 보고에 적는다.
@@ -233,7 +234,7 @@ node <harness-kit 플러그인>/scripts/graft-localize.mjs localize <레포 루�
 | `data` | `schemaMgmt`(`'flyway'` \| `'liquibase'` \| `'init-sql'`) · `schemaHome` · `schemaProcedureSkill` · `migrationOverlaySkill` · `namingPlanDoc` | data-migration · coordinator |
 | `risk` | `sharedDbSuites` · `sharedDbProfiles` · `devServer` · `destructive` — 표 아래 「`risk` 하위 키」 | change-verifier · unit-test-engineer · save · data-migration · frontend-engineer(`devServer`) |
 | `docs` | `domainIndex` · `screenMap` · `repoMap` · `testGuide` · `uiUxRules` · `archiveDir` · `pathValidator` · `autoloaded`(자동 로드 `CLAUDE.md` 목록) | 여러 자산 · `archiveDir`·`pathValidator`·`autoloaded` 는 docs-setup 이 채운다 |
-| `git` | `protectedBranches` · `commitFormat`(한 문장) · `commitExecution`(`'auto'` \| `'message-only'`) · `push`(`'auto'` \| `'ask'` \| `'never'`) · `coAuthor`(trailer 허용 여부) · `reviewThreshold`(`{ files, lines }`) | save · frontend-engineer · plugin-sync·archive-cycle(`commitExecution`) · review-pending(`reviewThreshold`·`push`) |
+| `git` | `protectedBranches` · `commitFormat`(한 문장) · `commitExecution`(`'auto'` \| `'message-only'`) · `push`(`'auto'` \| `'ask'` \| `'never'`) · `coAuthor`(trailer 허용 여부) · `reviewThreshold`(`{ files, lines }` — 둘 다 0 이상의 수) | save · frontend-engineer · plugin-sync·archive-cycle(`commitExecution`) · review-pending(`reviewThreshold`·`push`) |
 | `review` | `notesRef` · `integrationBranch` · `remote` · `batchAsk` · `refuterCap`(선택) — 표 아래 「`review` 하위 키」. 임계는 `git.reviewThreshold` 를 같이 쓴다 | review-pending · save(`notesRef` · `remote` · `refuterCap`) |
 | `agents` | 역할 → 에이전트 이름 덮어쓰기. 역할: `schemaDesign` · `schemaApply` · `migration` · `backend` · `frontend` · `testAuthor` · `verifier` | coordinator · 에이전트 · plan-design(`schemaDesign`) |
 | `memory` | `slugs`(`~/.claude/projects/` 아래 메모리 디렉토리 이름) · `policy`(백로그를 어디에 남기나 — 한 문장) | archive-cycle · qa-cycle · docs-setup(채움) |

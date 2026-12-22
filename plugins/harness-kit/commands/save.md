@@ -138,13 +138,26 @@ R="<ROOT>"; B="<BRANCH>"
 - 커밋 직후 두 가지를 본다.
   - `git -C "$R" show --stat HEAD` 의 파일 목록이 `<PATHS>` 와 같은지
   - `git -C "$R" status --short` 에 커밋 전부터 있던 남의 변경(stage 된 것 포함)이 그대로 남았는지
-- **리뷰 기록** — diff 리뷰 게이트가 **critical·major 없이**(검증 뒤 값) 끝났고, 리뷰한 diff 그대로 이 커맨드가 커밋했을 때만 남긴다.
+- **리뷰 기록** — diff 리뷰 게이트가 **critical·major 없이**(검증 뒤 값) 끝났고, 리뷰한 diff 그대로 이 커맨드가 커밋했을 때만 남긴다. 게이트를 돌렸으면 아래 대조부터 한다.
   - 그 커밋이 `/harness-kit:review-pending` 목록에 다시 나오지 않게 한다.
   - 게이트를 건너뛰었으면(임계 미만 · `git.reviewThreshold` 가 `null`) 남기지 않는다.
   - critical·major 가 있었으면 남기지 않는다. 「그대로 커밋」이어도 같다.
   - 「고치고 커밋」이면 남기지 않는다. 고친 diff 는 리뷰하지 않았다.
   - 켠 갈래 하나라도 결과가 없었으면 남기지 않는다.
-  - `<요약>` 은 갈래를 합친 summary 문구다. minor 가 있으면 review-pending Step 6 처럼 ` · minor <파일:행>, …` 을 붙인다. 셸이 해석하는 `"` · `$` · 백틱은 뺀다.
+  - **대조** — 게이트가 저장한 diff 와 커밋의 diff 를 비교한다. 리뷰와 커밋 사이에 다른 세션 · IDE · 커밋 훅이 파일을 바꿀 수 있다.
+
+    ```bash
+    # <scratchpad>=「diff 리뷰 게이트」가 reviewed.diff 를 저장한 자리
+    git -C "$R" diff HEAD^ HEAD --full-index --no-renames --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ > "<scratchpad>/committed.diff"; echo "[exit=$?]"
+    cmp "<scratchpad>/reviewed.diff" "<scratchpad>/committed.diff"; echo "[exit=$?]"
+    ```
+
+    - 둘 다 종료 0 이면 같다. 위 조건도 모두 맞으면 기록을 남긴다.
+    - 하나라도 0 이 아니면 pass 기록을 남기지 않는다. 다른 곳을 보고에 적는다.
+      - 「고치고 커밋」이 아니었으면 Step 4 전에 `/harness-kit:review-pending <SHA>^..<SHA>` 로 그 커밋을 다시 리뷰한다.
+    - `git hash-object` 로 비교하지 않는다. CRLF 로 커밋된 파일은 `core.autocrlf` 가 `true` · `input` 이면 내용이 같아도 다르게 나온다.
+  - `<요약>` 은 갈래를 합친 summary 문구다. 뒤에 붙이는 위치와 `반박됨` 근거는 review-pending Step 6 의 요약 형식을 따른다. 셸이 해석하는 `"` · `$` · 백틱은 뺀다.
+    - 이 기록은 pass 뿐이다. 요약 집계의 critical·major 가 1건 이상이면 `note` 가 종료 2 로 거부한다.
 
   ```bash
   # <SHA>=방금 만든 커밋(git -C "$R" rev-parse HEAD) — 스크립트는 지금 디렉토리의 레포에 쓴다
@@ -223,6 +236,17 @@ git diff HEAD --numstat -- <PATHS…> | awk '{f++; a+=$1; d+=$2} END {print "fil
 
   - 미추적 새 파일도 본다. 종료 2 면 A·B·C 를 모두 부른다.
 
+리뷰어를 부르기 전에 리뷰할 내용을 저장한다. 커밋 뒤 Step 3 「리뷰 기록」의 대조가 읽는다.
+
+```bash
+# <scratchpad>=세션 scratchpad(없으면 ${TMPDIR:-/tmp} 아래 새 폴더)
+git -C "<ROOT>" diff HEAD --full-index --no-renames --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ -- <PATHS…> > "<scratchpad>/reviewed.diff"; echo "[exit=$?]"
+```
+
+- 새 파일은 `add -N` 뒤라 들어간다. 삭제 · 이름 바꿈 · 바이너리도 들어간다.
+- 접두사 옵션을 빼지 않는다. `diff.mnemonicPrefix` 를 켠 PC 에서는 내용이 같아도 대조가 다르게 나온다.
+- `message-only` 면 이 커맨드가 커밋하지 않으므로 저장하지 않는다.
+
 호출 프롬프트에 반드시 담을 것:
 
 - 대상은 `git diff HEAD -- <PATHS…>` 뿐이다. 워킹트리에 남겨둔 미선택 변경과 남이 stage 해 둔 변경은 리뷰 범위가 아니다.
@@ -243,7 +267,6 @@ git diff HEAD --numstat -- <PATHS…> | awk '{f++; a+=$1; d+=$2} END {print "fil
     ```
 
   - 종료 0 · 1 이면 출력의 `refuterCap` 을 쓴다. 종료 1(사후리뷰 칸이 비었다)이어도 이 게이트는 멈추지 않는다.
-  - `refuterCap` 이 `null` 이면 상한이 없다. 지적마다 반박자를 붙인다.
   - 종료 2 면 상한 없이 붙인다. 보고에 「반박자 상한 못 읽음(<stderr 첫 줄>)」을 적는다.
   - 상한 때문에 붙이지 않은 지적은 원래 값으로 아래 표에 센다. 목록에 `반박 생략` 을 붙여 보인다.
 

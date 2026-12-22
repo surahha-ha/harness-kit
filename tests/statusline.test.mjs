@@ -1,7 +1,7 @@
 // statusline-combined.cjs · statusline-setup.mjs 시험 — 실제 사용자 홈은 건드리지 않고 --home 과 설정 경로·셸을 주입한다.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, existsSync, symlinkSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
@@ -156,6 +156,15 @@ test('restore — 지금 값이 우리가 쓴 값과 다르면 멈추고(3) 바�
   writeFileSync(path.join(h, '.claude', 'settings.json'), changed);
   assert.equal(setup(h, 'restore').code, 3);
   assert.equal(readFileSync(path.join(h, '.claude', 'settings.json'), 'utf8'), changed);
+});
+
+test('직접 실행 — 정션·심볼릭 링크 경로로 불러도 CLI 가 돈다', () => {
+  const link = path.join(tmp('hk-link-'), 'scripts');
+  symlinkSync(path.dirname(SETUP), link, 'junction');
+  const r = spawnSync(process.execPath, [path.join(link, 'statusline-setup.mjs'), 'status', '--home', home(null)], { encoding: 'utf8' });
+  unlinkSync(link);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^전역 statusLine: 없음$/m);
 });
 
 test('원래 statusLine 이 없었으면 base 를 돌려 보지 않고 설치하고, restore 가 키를 지운다', () => {

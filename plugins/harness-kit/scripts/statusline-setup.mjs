@@ -20,7 +20,7 @@
  * --home 은 시험용이다(실제 사용자 홈을 건드리지 않는다). 시험용 바꿔치기: HARNESS_KIT_STATUSLINE_SHELL(셸 배열 JSON — pickShell 대신)
  * 종료코드: 0 통과 · 1 FAIL · 2 사용 오류 · 3 멈춤(출력에 이유 — 사용자에게 묻는다)
  */
-import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, rmSync, realpathSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import os from 'node:os';
@@ -192,5 +192,7 @@ function main(argv) {
   return 2;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === SELF) process.exitCode = main(process.argv.slice(2));
+// 직접 실행인가 — import.meta.url 은 링크를 푼 경로라 양쪽을 실경로로 맞춰 비교한다. 풀지 못하면(없는 파일 등) 적힌 경로로 본다
+const real = (p) => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
+if (process.argv[1] && real(process.argv[1]) === real(SELF)) process.exitCode = main(process.argv.slice(2));
 export { main };

@@ -11,7 +11,7 @@
 // 표시: 칸 줄 끝 주석이 `// harness-kit:docs-setup` 으로 시작한다. 칸 하나는 한 줄에 쓴다. docs-setup 이 새로 연 블록은
 //       여는 줄에 같은 표시를 단다. harness-uninstall 의 표시(`harness-kit:begin`·`harness-kit:line`)와 겹치지 않는다.
 // 이 스크립트는 git 에 쓰지 않는다. 파일을 쓰는 것은 record(영수증)와 restore(config) 뿐이다.
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import os from 'node:os';
@@ -639,7 +639,6 @@ async function main() {
   process.exit(2);
 }
 
-const self = path.resolve(fileURLToPath(import.meta.url));
-const invoked = process.argv[1] ? path.resolve(process.argv[1]) : '';
-const same = process.platform === 'win32' ? self.toLowerCase() === invoked.toLowerCase() : self === invoked;
-if (same) await main();
+// 직접 실행인가 — import.meta.url 은 링크를 푼 경로라 양쪽을 실경로로 맞춰 비교한다. 풀지 못하면(없는 파일 등) 적힌 경로로 본다
+const real = (p) => { try { return realpathSync.native(p); } catch { return path.resolve(p); } };
+if (process.argv[1] && real(process.argv[1]) === real(fileURLToPath(import.meta.url))) await main();

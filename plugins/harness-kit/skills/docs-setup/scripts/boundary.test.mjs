@@ -7,7 +7,7 @@
 //   ④ 새 설치 config(표준 · 라이트)에 백업의 칸이 되살아나고, archive-cycle 이 읽는 네 칸이 값을 가진다
 // 대상 레포 밖(작업 디렉토리)에만 쓴다. 실패가 하나라도 있으면 종료코드 1.
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -170,6 +170,13 @@ rmSync(path.join(repo, 'docs', 'archive'), { recursive: true });
 w('harness.config.mjs', STD('demo3'));
 const b2 = run(CS, 'backups', repo);
 ok(/SKIP +project\.docs\.archiveDir/.test(b2.out) && /권장: 골라 되살림/.test(b2.out), '아카이브 폴더가 없으면 그 칸은 SKIP · 권장 「골라 되살림」');
+
+// ── 8. 정션·심볼릭 링크 경로로 불러도 같은 결과를 낸다 ──
+const link = path.join(repo + '-link');
+symlinkSync(HERE, link, 'junction');
+const direct = run(CS, 'list', repo), linked = run(path.join(link, 'config-slots.mjs'), 'list', repo);
+unlinkSync(link);
+ok(direct.out !== '' && linked.out === direct.out && linked.code === direct.code, 'config-slots 를 링크 경로로 불러도 실경로와 출력·종료코드가 같다');
 
 console.log(`\n시험 레포: ${repo.split(path.sep).join('/')}`);
 console.log(`boundary.test: pass=${pass} fail=${fail}`);
