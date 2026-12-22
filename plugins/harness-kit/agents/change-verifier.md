@@ -14,6 +14,7 @@ description: |
   USE WHEN: 변경이 끝났고 "깨지지 않았는지" 판정이 필요할 때.
   SKIP for: 새 테스트 작성(harness-kit:unit-test-engineer), production 코드 수정(harness-kit:backend-engineer·harness-kit:frontend-engineer·메인 Claude), 스키마 설계(프로젝트 오버레이).
 model: opus
+effort: high
 tools: Read, Glob, Grep, Edit, Write, Bash
 ---
 
